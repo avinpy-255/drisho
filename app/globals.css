@@ -155,6 +155,33 @@ body {
   cursor: pointer;
 }
 
+/* Focus mode: dims every block except the currently focused block */
+.sp-focus-mode .sp-block {
+  opacity: 0.25;
+  transition: opacity 160ms ease;
+}
+
+.sp-focus-mode .sp-block.sp-block--active,
+.sp-focus-mode .sp-block:hover {
+  opacity: 1;
+}
+
+/* Roman/Bengali view toggle: displays original Banglish spelling beside each converted word */
+.sp-show-roman-view .sp-roman-word {
+  background-color: var(--accent-soft);
+  border-radius: 0.2rem;
+  padding: 0 0.15em;
+}
+
+.sp-show-roman-view .sp-roman-word::after {
+  content: " [" attr(data-roman) "]";
+  font-family: var(--font-ui-mono);
+  font-size: 0.72em;
+  color: var(--accent);
+  font-weight: 500;
+  user-select: none;
+}
+
 /* Narrow / mobile screens: shrink indents without affecting PDF export layout (Spec 4.3) */
 @media (max-width: 768px) {
   .sp-block--character {

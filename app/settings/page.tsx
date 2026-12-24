@@ -307,6 +307,66 @@ export default function SettingsPage() {
           </div>
 
           <label className="flex items-center justify-between gap-4 cursor-pointer">
+            <div>
+              <span className="text-sm block">Typewriter scroll by default</span>
+              <span className="text-xs text-[var(--text-secondary)]">
+                Keeps the active screenplay line vertically centered while writing.
+              </span>
+            </div>
+            <input
+              type="checkbox"
+              data-testid="typewriter-default-toggle"
+              checked={settings.typewriterScroll}
+              onChange={(e) =>
+                updateSettings({ ...settings, typewriterScroll: e.target.checked })
+              }
+              className="w-5 h-5 accent-[var(--accent)] shrink-0"
+            />
+          </label>
+
+          <label className="flex items-center justify-between gap-4 cursor-pointer">
+            <div>
+              <span className="text-sm block">Smart quotes &amp; Bengali punctuation</span>
+              <span className="text-xs text-[var(--text-secondary)]">
+                Converts <code className="font-mono">.</code> to <code className="font-mono">।</code> in বাং mode and uses typographic quotes.
+              </span>
+            </div>
+            <input
+              type="checkbox"
+              data-testid="smart-punct-toggle"
+              checked={settings.smartBengaliPunctuation}
+              onChange={(e) =>
+                updateSettings({
+                  ...settings,
+                  smartBengaliPunctuation: e.target.checked,
+                })
+              }
+              className="w-5 h-5 accent-[var(--accent)] shrink-0"
+            />
+          </label>
+
+          <label className="flex items-center justify-between gap-4 cursor-pointer">
+            <div>
+              <span className="text-sm block">Auto dashes &amp; ellipsis</span>
+              <span className="text-xs text-[var(--text-secondary)]">
+                Converts <code className="font-mono">--</code> to <code className="font-mono">—</code> and <code className="font-mono">...</code> to <code className="font-mono">…</code> in prose blocks.
+              </span>
+            </div>
+            <input
+              type="checkbox"
+              data-testid="auto-dashes-toggle"
+              checked={settings.autoDashesAndEllipsis}
+              onChange={(e) =>
+                updateSettings({
+                  ...settings,
+                  autoDashesAndEllipsis: e.target.checked,
+                })
+              }
+              className="w-5 h-5 accent-[var(--accent)] shrink-0"
+            />
+          </label>
+
+          <label className="flex items-center justify-between gap-4 cursor-pointer">
             <span className="text-sm">Show scene numbers</span>
             <input
               type="checkbox"

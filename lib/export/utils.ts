@@ -1,4 +1,4 @@
-import type { ScriptBlock, ScriptDocument } from "@/lib/types";
+import type { SceneMeta, ScriptBlock, ScriptDocument } from "@/lib/types";
 
 export function formatExportFilename(title: string, ext: string, date = new Date()): string {
   const yyyy = date.getFullYear();
@@ -12,7 +12,25 @@ export function formatExportFilename(title: string, ext: string, date = new Date
   return `${cleanTitle || "Untitled"}-${yyyy}-${mm}-${dd}.${ext}`;
 }
 
+function normalizeSceneMeta(
+  sceneMeta: Record<string, SceneMeta> | undefined,
+): Record<string, SceneMeta> | undefined {
+  if (!sceneMeta) return undefined;
+  const out: Record<string, SceneMeta> = {};
+  for (const [id, meta] of Object.entries(sceneMeta)) {
+    if (!meta) continue;
+    out[id] = {
+      status: meta.status === "rewrite" || meta.status === "done" ? meta.status : "draft",
+      color: meta.color ?? "none",
+      ...(meta.summary !== undefined ? { summary: meta.summary.normalize("NFC") } : {}),
+      ...(meta.note !== undefined ? { note: meta.note.normalize("NFC") } : {}),
+    };
+  }
+  return Object.keys(out).length > 0 ? out : undefined;
+}
+
 export function normalizeDocument(doc: ScriptDocument): ScriptDocument {
+  const normalizedMeta = normalizeSceneMeta(doc.sceneMeta);
   return {
     schema: 1,
     blocks: doc.blocks.map((b) => ({
@@ -21,6 +39,7 @@ export function normalizeDocument(doc: ScriptDocument): ScriptDocument {
       text: b.text.normalize("NFC"),
     })),
     ...(doc.tiptap !== undefined ? { tiptap: doc.tiptap } : {}),
+    ...(normalizedMeta !== undefined ? { sceneMeta: normalizedMeta } : {}),
   };
 }
 

@@ -224,4 +224,102 @@ test.describe("DRISHO E2E Flows", () => {
     expect(box!.height).toBeGreaterThanOrEqual(44);
     expect(box!.width).toBeGreaterThanOrEqual(44);
   });
+
+  test("supports focus mode, typewriter scroll, roman view, smart punctuation, corkboard, stats, version compare and single-scene restore", async ({
+    page,
+    isMobile,
+  }) => {
+    test.skip(isMobile, "Desktop workspace modals & shortcuts check");
+    await page.goto("/");
+    await page.getByTestId("new-script-btn").click();
+    await page.waitForURL(/\/script\/.+/);
+
+    const editor = page.getByTestId("screenplay-editor-input");
+    await editor.click();
+
+    // Scene 1
+    await page.keyboard.type("INT. GHOR - NIGHT");
+    await page.keyboard.press("Enter");
+    await page.keyboard.type('"ami--jabo...');
+    await expect(editor).toContainText("“আমি—যাবো…");
+
+    // Roman view toggle adds .sp-show-roman-view
+    await page.getByTestId("roman-view-toggle").click();
+    await expect(page.getByTestId("editor-page-canvas")).toHaveClass(/sp-show-roman-view/);
+    await page.getByTestId("roman-view-toggle").click();
+
+    // Typewriter scroll toggle
+    await page.getByTestId("typewriter-toggle").click();
+    await expect(page.getByTestId("typewriter-toggle")).toHaveAttribute("aria-pressed", "true");
+
+    // Focus mode toggle hides chrome & adds .sp-focus-mode, Escape exits
+    await page.getByTestId("focus-mode-button").click();
+    await expect(page.getByTestId("editor-page-canvas")).toHaveClass(/sp-focus-mode/);
+    await expect(page.getByTestId("exit-focus-btn")).toBeVisible();
+    await page.keyboard.press("Escape");
+    await expect(page.getByTestId("editor-page-canvas")).not.toHaveClass(/sp-focus-mode/);
+    await expect(editor).toBeFocused();
+
+    // Add Scene 2 + Character + Dialogue
+    await page.keyboard.press("Enter");
+    await page.keyboard.type("EXT. RASTA - DAY");
+    await page.keyboard.press("Enter");
+    await page.keyboard.press("Tab"); // Action -> Character
+    await page.keyboard.type("RAJU");
+    await page.keyboard.press("Enter");
+    await page.keyboard.type("cholo.");
+
+    // Save snapshot 1 via Versions dialog
+    await page.getByTestId("versions-button").click();
+    await expect(page.getByTestId("versions-dialog")).toBeVisible();
+    await page.getByRole("button", { name: "Save Snapshot Now" }).click();
+    await expect(page.getByRole("button", { name: "Restore All" }).first()).toBeVisible();
+    await page.keyboard.press("Escape");
+
+    // Edit Scene 1 action text, then compare & restore Scene 1 from snapshot
+    await editor.locator('[data-element-type="action"]').first().click();
+    await page.keyboard.type(" ekhon");
+    await page.waitForTimeout(350);
+
+    await page.getByTestId("versions-button").click();
+    await page.getByTestId("versions-compare-tab").click();
+    await expect(page.getByTestId("diff-row-modified")).toHaveCount(1);
+
+    await page.getByTestId("versions-scene-tab").click();
+    await page.getByTestId("restore-single-scene-btn").first().click();
+    await expect(editor).not.toContainText("এখন");
+
+    // Corkboard: reorder Scene 2 before Scene 1 & edit scene note
+    await page.getByTestId("corkboard-button").click();
+    await expect(page.getByTestId("corkboard-panel")).toBeVisible();
+    await expect(page.getByTestId("corkboard-card")).toHaveCount(2);
+
+    await page.getByTestId("corkboard-card").nth(1).getByTestId("corkboard-move-up").click();
+    await expect(page.getByTestId("corkboard-card").first()).toContainText("EXT. RASTA - DAY");
+
+    // Edit status & private scene note in Corkboard
+    await page.getByTestId("corkboard-card").first().getByRole("button", { name: "Edit details" }).click();
+    await page.getByTestId("corkboard-card").first().locator("select").selectOption("done");
+    await page.getByTestId("corkboard-card").first().locator("textarea").fill("SECRET_SCENE_NOTE");
+    await page.getByTestId("corkboard-card").first().getByRole("button", { name: "Done" }).click();
+    await expect(page.getByTestId("corkboard-card").first()).toContainText("Done");
+
+    await page.keyboard.press("Escape");
+    await expect(editor.locator('[data-element-type="scene"]').first()).toContainText("EXT. RASTA - DAY");
+
+    // Statistics modal
+    await page.getByTestId("stats-button").click();
+    await expect(page.getByTestId("stats-modal")).toBeVisible();
+    await expect(page.getByTestId("stats-modal")).toContainText("রাজু");
+    await expect(page.getByTestId("stats-modal")).toContainText("GHOR");
+    await expect(page.getByTestId("stats-modal")).toContainText("RASTA");
+    await page.keyboard.press("Escape");
+
+    // Verify per-scene note never exports into Print Preview
+    await page.getByTestId("export-menu-button").click();
+    await page.getByRole("link", { name: "Open Print Preview" }).click();
+    await page.waitForURL(/\/script\/.+\/print/);
+    await expect(page.getByText("EXT. RASTA - DAY")).toBeVisible();
+    await expect(page.getByText("SECRET_SCENE_NOTE")).toHaveCount(0);
+  });
 });

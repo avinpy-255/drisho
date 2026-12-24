@@ -39,7 +39,8 @@
 
 - **Banglish → Bengali phonetic typing**: Self-contained Avro-style parser with zero GPL/MPL dependencies, a built-in casual spelling list (`bhalo` → `ভালো`, `jabo` → `যাবো`), up to 4 live candidate suggestions + original Roman fallback, immediate `Backspace` revert, tap-to-reopen suggestions, and a learning personal dictionary.
 - **Zero-friction onboarding**: Includes a one-click **Try Sample Script** starter screenplay on the home screen and an in-app **Banglish & Shortcut Guide** (`Guide` / `?` button).
-- **Screenplay editor on PC & phone**: Built on TipTap/ProseMirror with 7 screenplay block types, smart `Enter` element flow, character/location/time-of-day autocomplete, `Ctrl/Cmd+K` scene navigator, `Ctrl/Cmd+F` find & replace, live word/scene/page counts, and a mobile floating toolbar tracked above the virtual keyboard (`visualViewport`).
+- **Screenplay editor on PC & phone**: Built on TipTap/ProseMirror with 7 screenplay block types, smart `Enter` element flow, **Focus mode**, **Typewriter scroll**, inline **Roman/Bengali view toggle**, smart quotes/dashes/ellipsis (`--` → `—`, `...` → `…`, `.` → `।`), character/location/time-of-day autocomplete, `Ctrl/Cmd+K` scene navigator, `Ctrl/Cmd+F` find & replace, live word/scene/page counts, and a mobile floating toolbar tracked above the virtual keyboard (`visualViewport`).
+- **Structure, planning & revision**: **Scene Corkboard** with drag-and-drop reordering, `Draft / Rewrite / Done` status & color tags, private per-scene notes (never exported), side-by-side **Version Compare**, **Restore Single Scene** from any snapshot, and **Script Statistics** (pages, dialogue share per character, longest scenes, scenes per location).
 - **Offline-first PWA**: Saves drafts to IndexedDB (~500 ms debounce), retains up to 50 snapshots per script, caches the app shell via [`public/sw.js`](public/sw.js), and installs as a standalone desktop or mobile app via **Install App**.
 - **Optional Supabase cloud sync**: Email/password sign-in and sign-up, optimistic revision checks that preserve both copies as `(Conflict)` scripts if edited simultaneously on two devices, plus synced dictionary and theme preferences.
 - **Three dark themes & accessibility**: **Dracula**, **Cyberpunk**, and **Matte Black** with live preview cards, optional time-of-day auto-switching, `Reduced motion` mode, skip-to-content navigation, `Esc`-dismissible dialogs, and focus-visible outlines.
@@ -111,6 +112,8 @@ Open [http://localhost:3000](http://localhost:3000). To enable Supabase sync ins
 | `Ctrl/Cmd + M` | Toggle Banglish (`বাং`) / English (`EN`) typing mode |
 | `Backspace` | Immediately after conversion, restores the original Banglish Roman word |
 | `Ctrl/Cmd + K` | Open Scene Navigator |
+| `Ctrl/Cmd + Shift + C` | Open Scene Corkboard (cards, reorder, tags, per-scene notes) |
+| `Ctrl/Cmd + Shift + F` | Toggle Focus mode (`Esc` to exit) |
 | `Ctrl/Cmd + F` | Open Find & Replace |
 | `Ctrl/Cmd + S` | Save immediately and create a version snapshot |
 | `Ctrl/Cmd + P` | Print / Save as PDF |
@@ -198,10 +201,10 @@ app/
   themes.css        Design tokens, dither splash animations, reduced-motion rules
   manifest.ts       PWA manifest
   opengraph-image.tsx  Dynamic 1200x630 Open Graph card
-components/         ScreenplayEditor, DrishoLogo, SplashScreen, InstallAppButton, QuickGuideModal, PrintView
+components/         ScreenplayEditor, CorkboardPanel, VersionsDialog, ScriptStatsModal, DrishoLogo, SplashScreen, InstallAppButton, QuickGuideModal, PrintView
 lib/
   translit/         Pure Avro-style parser, casual wordlist, candidate ranker
-  editor/           TipTap schema, RomanOriginMark, sample script, shortcuts, helpers
+  editor/           TipTap schema, RomanOriginMark, scene reorder/diff/stats, sample script, shortcuts, helpers
   export/           Fountain (import/export), Markdown, TXT, filename utilities
   sync/             IndexedDB wrapper, Supabase client, optimistic revision sync engine
 public/

@@ -15,6 +15,8 @@ const SHORTCUTS = [
   { keys: "Tab / Shift+Tab", desc: "Cycle element type forward / backward" },
   { keys: "Ctrl/Cmd + Alt + 1..7", desc: "Switch directly to Scene, Action, Char, ( ), Dialogue, Trans, Note" },
   { keys: "Ctrl/Cmd + K", desc: "Open Scene Navigator" },
+  { keys: "Ctrl/Cmd + Shift + C", desc: "Open Scene Corkboard (reorder, tags, scene notes)" },
+  { keys: "Ctrl/Cmd + Shift + F", desc: "Toggle Focus Mode (Esc to exit)" },
   { keys: "Ctrl/Cmd + F", desc: "Find and Replace" },
   { keys: "Ctrl/Cmd + S", desc: "Save snapshot version now" },
   { keys: "Ctrl/Cmd + P", desc: "Print / Save as PDF" },

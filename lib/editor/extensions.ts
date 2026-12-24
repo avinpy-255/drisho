@@ -1,7 +1,7 @@
 import { Extension, Mark, Node, mergeAttributes } from "@tiptap/core";
 import type { Editor } from "@tiptap/core";
 import { Plugin, PluginKey, TextSelection } from "@tiptap/pm/state";
-import type { EditorView } from "@tiptap/pm/view";
+import { Decoration, DecorationSet, type EditorView } from "@tiptap/pm/view";
 import { convert, convertSelectionText } from "@/lib/translit";
 import type { TranslitCandidate } from "@/lib/translit";
 import {
@@ -9,6 +9,7 @@ import {
   ELEMENT_ORDER,
   type DictionaryEntry,
   type ElementType,
+  type SceneMeta,
   type ScriptBlock,
   type ScriptDocument,
   type TypingLanguage,
@@ -115,7 +116,11 @@ export interface TranslitControllerRef {
   onSuggestionChange: (state: SuggestionState) => void;
   onLanguageAutoSwitch: (lang: TypingLanguage) => void;
   defaultLanguageByElement: Record<ElementType, TypingLanguage>;
-  onShortcutAction?: (action: "save" | "print" | "find" | "jump" | "toggle_lang") => void;
+  smartBengaliPunctuation?: boolean;
+  autoDashesAndEllipsis?: boolean;
+  onShortcutAction?: (
+    action: "save" | "print" | "find" | "jump" | "toggle_lang" | "focus" | "corkboard",
+  ) => void;
 }
 
 export const translitPluginKey = new PluginKey<{
@@ -127,7 +132,7 @@ export const translitPluginKey = new PluginKey<{
   isComposing: boolean;
 }>("banglishTranslit");
 
-const WORD_BOUNDARY_CHAR_RE = /^[\s,.;:!?)\]}"'\-—–]$/;
+const WORD_BOUNDARY_CHAR_RE = /^[\s,.;:!?)\]}"'\-—–“”‘’]$/;
 const ROMAN_WORD_RE = /([A-Za-z][A-Za-z0-9^`']*)$/;
 
 function isSpaceOrPunctDelimiter(ch: string): boolean {
@@ -165,7 +170,9 @@ export function setActiveBlockElementType(
       });
       view.dispatch(tr);
       if (controller) {
-        controller.onLanguageAutoSwitch(controller.defaultLanguageByElement[elementType]);
+        const nextLang = controller.defaultLanguageByElement[elementType];
+        controller.language = nextLang;
+        controller.onLanguageAutoSwitch(nextLang);
       }
       return true;
     }
@@ -295,20 +302,40 @@ export function convertSelectedTextInEditor(
   return true;
 }
 
-export function extractScriptBlocks(editor: Editor): ScriptDocument {
+export function extractScriptBlocks(
+  editor: Editor,
+  existingSceneMeta?: Record<string, SceneMeta>,
+): ScriptDocument {
   const blocks: ScriptBlock[] = [];
+  const sceneIds = new Set<string>();
   editor.state.doc.forEach((node) => {
     if (node.type.name === "screenplayBlock") {
       const id = (node.attrs.id as string) || createBlockId();
       const type = (node.attrs.elementType as ElementType) || "action";
       const text = node.textBetween(0, node.content.size, "\n", "\0").normalize("NFC");
+      if (type === "scene") sceneIds.add(id);
       blocks.push({ id, type, text });
     }
   });
+
+  let prunedMeta: Record<string, SceneMeta> | undefined;
+  if (existingSceneMeta) {
+    const kept: Record<string, SceneMeta> = {};
+    for (const [id, meta] of Object.entries(existingSceneMeta)) {
+      if (sceneIds.has(id) && meta) {
+        kept[id] = meta;
+      }
+    }
+    if (Object.keys(kept).length > 0) {
+      prunedMeta = kept;
+    }
+  }
+
   return {
     schema: 1,
     blocks,
     tiptap: editor.getJSON(),
+    ...(prunedMeta ? { sceneMeta: prunedMeta } : {}),
   };
 }
 
@@ -410,77 +437,148 @@ export function createScreenplayPlugin(controllerStore: TranslitControllerStore)
             elementType: "scene",
           })
           .setMeta("banglishAutoElement", true);
-        ctrl.onLanguageAutoSwitch(ctrl.defaultLanguageByElement.scene);
+        const nextLang = ctrl.defaultLanguageByElement.scene;
+        ctrl.language = nextLang;
+        ctrl.onLanguageAutoSwitch(nextLang);
         return tr;
       }
 
-      // Spec 5.1 #1: In বাং mode, convert word on space or punctuation
-      if (ctrl.language !== "bn") return null;
-
-      // Only convert when a single text insertion added a boundary character at cursor
-      if (textBefore.length < 2) return null;
-      const lastChar = textBefore[textBefore.length - 1];
-      if (!isSpaceOrPunctDelimiter(lastChar)) return null;
-
+      if (textBefore.length < 1) return null;
       // Check old doc length vs new doc length to verify text grew (not a deletion!)
       if (newState.doc.content.size <= oldState.doc.content.size) return null;
 
-      const prefixWithoutDelim = textBefore.slice(0, -1);
-      const match = prefixWithoutDelim.match(ROMAN_WORD_RE);
-      if (!match) return null;
+      const smartPunct = ctrl.smartBengaliPunctuation !== false;
+      const autoDashesEllipsis = ctrl.autoDashesAndEllipsis !== false;
+      const lastChar = textBefore[textBefore.length - 1];
 
-      const romanWord = match[1];
-      // Do not convert INT. or EXT. into Bengali when triggering scene heading
-      if (lastChar === "." && /^(INT|EXT)$/i.test(romanWord)) {
-        return null;
+      // Smart ellipsis (`...` -> `…` and `।.` -> `..`) & em-dash (`--` -> `—`)
+      if (autoDashesEllipsis && currentType !== "scene" && currentType !== "transition") {
+        if (lastChar === "." && textBefore.endsWith("।.")) {
+          return newState.tr
+            .replaceWith($from.pos - 2, $from.pos, newState.schema.text(".."))
+            .setMeta("banglishConverted", true);
+        }
+        if (lastChar === "." && textBefore.endsWith("...")) {
+          return newState.tr
+            .replaceWith($from.pos - 3, $from.pos, newState.schema.text("…"))
+            .setMeta("banglishConverted", true);
+        }
+        if (lastChar === "-" && textBefore.endsWith("--")) {
+          return newState.tr
+            .replaceWith($from.pos - 2, $from.pos, newState.schema.text("—"))
+            .setMeta("banglishConverted", true);
+        }
       }
 
-      const wordFrom = $from.pos - 1 - romanWord.length;
-      const wordTo = $from.pos - 1;
-
-      if (newState.doc.rangeHasMark(wordFrom, wordTo, newState.schema.marks.romanOrigin)) {
-        return null;
+      // Compute smart quote character if enabled on prose blocks
+      let mappedBoundaryChar = lastChar;
+      if (
+        smartPunct &&
+        (lastChar === '"' || lastChar === "'") &&
+        currentType !== "scene" &&
+        currentType !== "character" &&
+        currentType !== "transition"
+      ) {
+        const charBefore = textBefore.length >= 2 ? textBefore[textBefore.length - 2] : "";
+        const isOpening = charBefore === "" || /[\s(\[{—–“‘]/.test(charBefore);
+        mappedBoundaryChar =
+          lastChar === '"' ? (isOpening ? "“" : "”") : isOpening ? "‘" : "’";
       }
 
-      const candidates = convert(romanWord, ctrl.dictionary);
-      const chosen = candidates[0]?.bengali;
-      if (!chosen) return null;
+      // In বাং mode, convert Roman word on space or punctuation
+      if (ctrl.language === "bn" && textBefore.length >= 2 && isSpaceOrPunctDelimiter(lastChar)) {
+        const prefixWithoutDelim = textBefore.slice(0, -1);
+        const match = prefixWithoutDelim.match(ROMAN_WORD_RE);
+        if (match) {
+          const romanWord = match[1];
+          // Do not convert INT. or EXT. into Bengali when triggering scene heading
+          if (!(lastChar === "." && /^(INT|EXT)$/i.test(romanWord))) {
+            const wordFrom = $from.pos - 1 - romanWord.length;
+            const wordTo = $from.pos - 1;
 
-      const mark = newState.schema.marks.romanOrigin.create({ roman: romanWord });
-      const replacementDelim = lastChar === "." ? "।" : lastChar;
+            if (!newState.doc.rangeHasMark(wordFrom, wordTo, newState.schema.marks.romanOrigin)) {
+              const candidates = convert(romanWord, ctrl.dictionary);
+              const chosen = candidates[0]?.bengali;
+              if (chosen) {
+                const mark = newState.schema.marks.romanOrigin.create({ roman: romanWord });
+                const replacementDelim =
+                  lastChar === "." && smartPunct ? "।" : mappedBoundaryChar;
 
-      const tr = newState.tr.replaceWith(wordFrom, wordTo + 1, [
-        newState.schema.text(chosen, [mark]),
-        newState.schema.text(replacementDelim),
-      ]);
-      const convertedTo = wordFrom + chosen.length;
-      tr.setMeta("banglishConverted", true);
-      tr.setMeta(translitPluginKey, {
-        justConverted: true,
-        lastRoman: romanWord,
-        lastFrom: wordFrom,
-        lastTo: convertedTo,
-        lastDelimitersLength: replacementDelim.length,
-      });
+                const tr = newState.tr.replaceWith(wordFrom, wordTo + 1, [
+                  newState.schema.text(chosen, [mark]),
+                  newState.schema.text(replacementDelim),
+                ]);
+                const convertedTo = wordFrom + chosen.length;
+                tr.setMeta("banglishConverted", true);
+                tr.setMeta(translitPluginKey, {
+                  justConverted: true,
+                  lastRoman: romanWord,
+                  lastFrom: wordFrom,
+                  lastTo: convertedTo,
+                  lastDelimitersLength: replacementDelim.length,
+                });
 
-      // Notify React suggestion strip asynchronously after transaction applies
-      queueMicrotask(() => {
-        ctrl.onSuggestionChange({
-          active: true,
-          roman: romanWord,
-          candidates,
-          from: wordFrom,
-          to: convertedTo,
-          isConverted: true,
-          justConverted: true,
-          trailingDelimitersLength: replacementDelim.length,
-        });
-      });
+                // Notify React suggestion strip asynchronously after transaction applies
+                queueMicrotask(() => {
+                  ctrl.onSuggestionChange({
+                    active: true,
+                    roman: romanWord,
+                    candidates,
+                    from: wordFrom,
+                    to: convertedTo,
+                    isConverted: true,
+                    justConverted: true,
+                    trailingDelimitersLength: replacementDelim.length,
+                  });
+                });
 
-      return tr;
+                return tr;
+              }
+            }
+          }
+        }
+      }
+
+      // Standalone `.` in বাং mode -> `।` (after Bengali/punctuation, skip decimal digits & INT./EXT.)
+      if (
+        ctrl.language === "bn" &&
+        smartPunct &&
+        lastChar === "." &&
+        currentType !== "scene" &&
+        currentType !== "transition"
+      ) {
+        const charBefore = textBefore.length >= 2 ? textBefore[textBefore.length - 2] : "";
+        if (!/[0-9০-৯.]/.test(charBefore) && !/^(INT|EXT)$/i.test(textBefore.slice(0, -1).trim())) {
+          return newState.tr
+            .replaceWith($from.pos - 1, $from.pos, newState.schema.text("।"))
+            .setMeta("banglishConverted", true);
+        }
+      }
+
+      // Standalone smart quote replacement when no Roman word preceded it
+      if (mappedBoundaryChar !== lastChar) {
+        return newState.tr
+          .replaceWith($from.pos - 1, $from.pos, newState.schema.text(mappedBoundaryChar))
+          .setMeta("banglishConverted", true);
+      }
+
+      return null;
     },
 
     props: {
+      decorations(state) {
+        const { $from } = state.selection;
+        for (let d = $from.depth; d >= 0; d--) {
+          const node = $from.node(d);
+          if (node.type.name === "screenplayBlock") {
+            const pos = $from.before(d);
+            return DecorationSet.create(state.doc, [
+              Decoration.node(pos, pos + node.nodeSize, { class: "sp-block--active" }),
+            ]);
+          }
+        }
+        return DecorationSet.empty;
+      },
       handleDOMEvents: {
         compositionstart(view) {
           view.dispatch(
@@ -711,7 +809,9 @@ export function createScreenplayKeymapExtension(
               elementType: "action",
             });
             editor.view.dispatch(tr);
-            ctrl.onLanguageAutoSwitch(ctrl.defaultLanguageByElement.action);
+            const nextLang = ctrl.defaultLanguageByElement.action;
+            ctrl.language = nextLang;
+            ctrl.onLanguageAutoSwitch(nextLang);
             return true;
           }
 
@@ -737,7 +837,9 @@ export function createScreenplayKeymapExtension(
             .run();
 
           if (splitOk) {
-            ctrl.onLanguageAutoSwitch(ctrl.defaultLanguageByElement[nextType]);
+            const nextLang = ctrl.defaultLanguageByElement[nextType];
+            ctrl.language = nextLang;
+            ctrl.onLanguageAutoSwitch(nextLang);
           }
           return splitOk;
         },
@@ -774,6 +876,14 @@ export function createScreenplayKeymapExtension(
         },
         "Mod-k": () => {
           getCtrl().onShortcutAction?.("jump");
+          return true;
+        },
+        "Mod-Shift-f": () => {
+          getCtrl().onShortcutAction?.("focus");
+          return true;
+        },
+        "Mod-Shift-c": () => {
+          getCtrl().onShortcutAction?.("corkboard");
           return true;
         },
       };

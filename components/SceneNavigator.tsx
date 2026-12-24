@@ -2,11 +2,12 @@
 
 import React, { useEffect, useMemo, useState } from "react";
 import { Search, X } from "lucide-react";
-import type { ScriptBlock } from "@/lib/types";
+import type { SceneMeta, ScriptBlock } from "@/lib/types";
 
 interface SceneNavigatorProps {
   open: boolean;
   blocks: ScriptBlock[];
+  sceneMeta?: Record<string, SceneMeta>;
   showSceneNumbers: boolean;
   onClose: () => void;
   onSelectScene: (blockId: string) => void;
@@ -15,6 +16,7 @@ interface SceneNavigatorProps {
 export function SceneNavigator({
   open,
   blocks,
+  sceneMeta,
   showSceneNumbers,
   onClose,
   onSelectScene,
@@ -115,7 +117,12 @@ export function SceneNavigator({
                     {s.num}.
                   </span>
                 )}
-                <span className="font-medium truncate">{s.text}</span>
+                <span className="font-medium truncate flex-1">{s.text}</span>
+                {sceneMeta?.[s.id]?.status && sceneMeta[s.id].status !== "draft" && (
+                  <span className="text-[10px] font-mono uppercase px-1.5 py-0.5 rounded bg-[var(--bg-subtle)] text-[var(--text-secondary)] shrink-0">
+                    {sceneMeta[s.id].status}
+                  </span>
+                )}
               </button>
             ))
           )}

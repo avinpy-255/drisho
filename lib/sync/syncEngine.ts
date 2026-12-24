@@ -45,6 +45,7 @@ function stripTiptapForSync(doc: ScriptDocument): ScriptDocument {
   return {
     schema: 1,
     blocks: norm.blocks,
+    ...(norm.sceneMeta !== undefined ? { sceneMeta: norm.sceneMeta } : {}),
   };
 }
 

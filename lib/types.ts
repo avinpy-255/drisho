@@ -15,6 +15,18 @@ export type ThemeMode = "dracula" | "cyberpunk" | "matte";
 
 export type SyncStatus = "saved_local" | "synced" | "offline" | "conflict" | "syncing";
 
+export type SceneStatus = "draft" | "rewrite" | "done";
+
+export type SceneTagColor = "none" | "violet" | "cyan" | "amber" | "emerald" | "rose";
+
+export interface SceneMeta {
+  status: SceneStatus;
+  color: SceneTagColor;
+  summary?: string;
+  /** Private side note that is never exported */
+  note?: string;
+}
+
 export interface ScriptBlock {
   id: string;
   type: ElementType;
@@ -26,6 +38,8 @@ export interface ScriptDocument {
   blocks: ScriptBlock[];
   /** Optional rich TipTap JSON preserving Roman marks for revert-on-tap */
   tiptap?: unknown;
+  /** Optional per-scene planning metadata keyed by scene block ID (never exported) */
+  sceneMeta?: Record<string, SceneMeta>;
 }
 
 export interface ScriptRecord {
@@ -68,6 +82,9 @@ export interface AppSettings {
   showSceneNumbers: boolean;
   showTitlePage: boolean;
   titlePageAuthor: string;
+  typewriterScroll: boolean;
+  smartBengaliPunctuation: boolean;
+  autoDashesAndEllipsis: boolean;
   defaultLanguageByElement: Record<ElementType, TypingLanguage>;
   updatedAt?: string;
 }
@@ -216,6 +233,9 @@ export const DEFAULT_SETTINGS: AppSettings = {
   showSceneNumbers: true,
   showTitlePage: false,
   titlePageAuthor: "",
+  typewriterScroll: false,
+  smartBengaliPunctuation: true,
+  autoDashesAndEllipsis: true,
   defaultLanguageByElement: {
     scene: "en",
     action: "bn",
