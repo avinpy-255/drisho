@@ -1,0 +1,64 @@
+{
+  "name": "drisho",
+  "version": "0.2.0",
+  "description": "DRISHO (দৃশ্য) — Offline-first Bengali screenplay editor with Banglish phonetic typing, dark themes, and screenplay exports.",
+  "license": "MIT",
+  "homepage": "https://github.com/avinpy-255/drisho#readme",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/avinpy-255/drisho.git"
+  },
+  "bugs": {
+    "url": "https://github.com/avinpy-255/drisho/issues"
+  },
+  "private": true,
+  "keywords": [
+    "bengali",
+    "banglish",
+    "screenplay",
+    "screenwriting",
+    "fountain",
+    "nextjs",
+    "pwa",
+    "tiptap"
+  ],
+  "scripts": {
+    "dev": "next dev",
+    "build": "next build",
+    "start": "next start",
+    "lint": "eslint .",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run",
+    "check": "npm run lint && npm run typecheck && npm test",
+    "test:watch": "vitest",
+    "test:e2e": "playwright test"
+  },
+  "dependencies": {
+    "@supabase/ssr": "^0.9.0",
+    "@supabase/supabase-js": "^2.50.0",
+    "@tiptap/core": "^3.35.3",
+    "@tiptap/pm": "^3.35.3",
+    "@tiptap/react": "^3.35.3",
+    "@tiptap/starter-kit": "^3.35.3",
+    "idb": "^8.0.2",
+    "lucide-react": "^0.511.0",
+    "next": "^16.5.3",
+    "react": "^19.1.0",
+    "react-dom": "^19.1.0"
+  },
+  "devDependencies": {
+    "@playwright/test": "^1.52.0",
+    "@tailwindcss/postcss": "^4.1.0",
+    "@types/node": "^20.17.0",
+    "@types/react": "^19.1.0",
+    "@types/react-dom": "^19.1.0",
+    "@vitejs/plugin-react": "^4.4.0",
+    "eslint": "^9.26.0",
+    "eslint-config-next": "^16.5.3",
+    "jsdom": "^26.1.0",
+    "tailwindcss": "^4.1.0",
+    "typescript": "^5.8.3",
+    "vitest": "^3.1.3"
+  }
+}
+

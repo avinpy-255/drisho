@@ -1,0 +1,218 @@
+/* DRISHO v2 Design Tokens — Three curated dark themes (Dracula, Cyberpunk, Matte Black) */
+
+:root,
+html[data-theme="dracula"] {
+  color-scheme: dark;
+  --bg-app: #1e1f29;
+  --bg-surface: #282a36;
+  --bg-subtle: #343746;
+  --bg-elevated: #303344;
+  --border-color: #44475a;
+  --border-strong: #585c75;
+
+  --text-primary: #f8f8f2;
+  --text-secondary: #aab5d1;
+  --muted: #aab5d1;
+
+  --accent: #bd93f9;
+  --accent-fg: #14151e;
+  --accent-soft: rgba(189, 147, 249, 0.16);
+
+  --logo-color: #f8f8f2;
+  --logo-hover: #bd93f9;
+  --logo-glow: none;
+
+  --danger: #ff6e6e;
+  --danger-soft: rgba(255, 110, 110, 0.16);
+  --warning: #f1fa8c;
+  --warning-soft: rgba(241, 250, 140, 0.14);
+  --success: #50fa7b;
+  --success-soft: rgba(80, 250, 123, 0.14);
+  --note-accent: #ffb86c;
+  --note-soft: rgba(255, 184, 108, 0.12);
+  --overlay-backdrop: rgba(12, 13, 19, 0.72);
+
+  --font-ui-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  --font-ui-sans: "Noto Sans Bengali", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  --sp-font-screenplay: "Courier Prime", "Noto Sans Bengali", "SolaimanLipi", "Kalpurush", "Courier New", monospace;
+}
+
+html[data-theme="cyberpunk"] {
+  color-scheme: dark;
+  --bg-app: #080b12;
+  --bg-surface: #101523;
+  --bg-subtle: #182035;
+  --bg-elevated: #141c2f;
+  --border-color: #253354;
+  --border-strong: #344875;
+
+  --text-primary: #ecf5ff;
+  --text-secondary: #98abd1;
+  --muted: #98abd1;
+
+  --accent: #22e6ff;
+  --accent-fg: #061018;
+  --accent-soft: rgba(34, 230, 255, 0.15);
+
+  --logo-color: #22e6ff;
+  --logo-hover: #70f1ff;
+  --logo-glow: drop-shadow(0 0 10px rgba(34, 230, 255, 0.42));
+
+  --danger: #ff5599;
+  --danger-soft: rgba(255, 85, 153, 0.16);
+  --warning: #fde047;
+  --warning-soft: rgba(253, 224, 71, 0.14);
+  --success: #2ee6a8;
+  --success-soft: rgba(46, 230, 168, 0.14);
+  --note-accent: #facc15;
+  --note-soft: rgba(250, 204, 21, 0.12);
+  --overlay-backdrop: rgba(4, 6, 12, 0.8);
+}
+
+html[data-theme="matte"] {
+  color-scheme: dark;
+  --bg-app: #0a0a0a;
+  --bg-surface: #141413;
+  --bg-subtle: #1f1f1c;
+  --bg-elevated: #1a1a18;
+  --border-color: #2f2e2a;
+  --border-strong: #46443e;
+
+  --text-primary: #ebe7df;
+  --text-secondary: #a5a096;
+  --muted: #a5a096;
+
+  --accent: #d9c29c;
+  --accent-fg: #111110;
+  --accent-soft: rgba(217, 194, 156, 0.15);
+
+  --logo-color: #ebe7df;
+  --logo-hover: #ebe7df;
+  --logo-glow: none;
+
+  --danger: #f87171;
+  --danger-soft: rgba(248, 113, 113, 0.16);
+  --warning: #fbbf24;
+  --warning-soft: rgba(251, 191, 36, 0.14);
+  --success: #86efac;
+  --success-soft: rgba(134, 239, 172, 0.14);
+  --note-accent: #d9c29c;
+  --note-soft: rgba(217, 194, 156, 0.11);
+  --overlay-backdrop: rgba(0, 0, 0, 0.78);
+}
+
+/* Per-theme logo treatment */
+.drisho-logo {
+  color: var(--logo-color);
+  filter: var(--logo-glow);
+  transition: color 180ms ease, filter 180ms ease;
+}
+
+.drisho-logo--interactive:hover {
+  color: var(--logo-hover);
+}
+
+html[data-theme="matte"] .drisho-logo,
+html[data-theme="matte"] .drisho-logo--interactive:hover {
+  color: var(--logo-color);
+  filter: none;
+  transition: none;
+}
+
+/* Dithered cell animation for splash screen */
+@keyframes drisho-cell-in {
+  0% {
+    opacity: 0;
+    transform: scale(0.75);
+  }
+  60% {
+    opacity: 0.9;
+    transform: scale(1.04);
+  }
+  100% {
+    opacity: var(--cell-op, 1);
+    transform: scale(1);
+  }
+}
+
+.drisho-dither-cell {
+  opacity: 0;
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: drisho-cell-in 260ms steps(4, end) forwards;
+  animation-delay: var(--cell-delay, 0ms);
+}
+
+/* Optional slow scanline on Cyberpunk splash */
+@keyframes drisho-scanline-sweep {
+  0% {
+    transform: translateY(-12%);
+  }
+  100% {
+    transform: translateY(112%);
+  }
+}
+
+.drisho-cyber-scanline {
+  background: linear-gradient(
+    to bottom,
+    transparent 0%,
+    rgba(34, 230, 255, 0.08) 50%,
+    transparent 100%
+  );
+  animation: drisho-scanline-sweep 3.2s linear infinite;
+}
+
+/* Respect reduced motion (OS setting, in-app toggle, and Matte Black's zero-motion rule) */
+html[data-reduced-motion="true"] .drisho-logo,
+html[data-reduced-motion="true"] .drisho-dither-cell,
+html[data-reduced-motion="true"] .drisho-cyber-scanline,
+html[data-theme="matte"] .drisho-dither-cell,
+html[data-theme="matte"] .drisho-cyber-scanline {
+  animation: none !important;
+  transition: none !important;
+}
+
+html[data-reduced-motion="true"] .drisho-logo,
+html[data-theme="cyberpunk"][data-reduced-motion="true"] .drisho-logo {
+  filter: none !important;
+}
+
+html[data-reduced-motion="true"] .drisho-dither-cell,
+html[data-theme="matte"] .drisho-dither-cell {
+  opacity: var(--cell-op, 1) !important;
+  transform: none !important;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .drisho-logo,
+  .drisho-dither-cell,
+  .drisho-cyber-scanline {
+    animation: none !important;
+    transition: none !important;
+  }
+
+  .drisho-logo {
+    filter: none !important;
+  }
+
+  .drisho-dither-cell {
+    opacity: var(--cell-op, 1) !important;
+    transform: none !important;
+  }
+}
+
+/* Subtle dither texture for surfaces that frame the wordmark */
+.drisho-dither-bg {
+  background-image: radial-gradient(
+    color-mix(in srgb, var(--border-color) 45%, transparent) 1px,
+    transparent 1px
+  );
+  background-size: 8px 8px;
+}
+
+.drisho-pixelated {
+  image-rendering: pixelated;
+  image-rendering: crisp-edges;
+}
+
