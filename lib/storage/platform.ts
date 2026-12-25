@@ -35,11 +35,31 @@ export interface CapacitorDrishoStoragePlugin {
   }) => Promise<{ migrated: number; verified: number }>;
 }
 
+export interface DesktopGoogleAuthBridge {
+  signIn: (args: {
+    clientId: string;
+    scopes: string[];
+  }) => Promise<{ ok: boolean; accessToken?: string; expiresAt?: number; email?: string; error?: string }>;
+  getToken: (args: {
+    clientId: string;
+  }) => Promise<{ ok: boolean; accessToken?: string; expiresAt?: number; email?: string; error?: string }>;
+  status: () => Promise<{ connected: boolean; email?: string }>;
+  signOut: () => Promise<{ ok: boolean }>;
+}
+
+export interface CapacitorGoogleAuthPlugin {
+  authorize: (args: {
+    scopes: string[];
+  }) => Promise<{ accessToken: string; email?: string; expiresIn?: number }>;
+  signOut: () => Promise<{ ok: boolean }>;
+}
+
 export interface CapacitorBridge {
   isNativePlatform?: () => boolean;
   getPlatform?: () => string;
   Plugins?: {
     DrishoStorage?: CapacitorDrishoStoragePlugin;
+    DrishoGoogleAuth?: CapacitorGoogleAuthPlugin;
   };
 }
 
@@ -47,12 +67,33 @@ export interface DrishoDesktopBridge {
   retryConnection: () => void;
   platform: string;
   storage?: DesktopStorageBridge;
+  googleAuth?: DesktopGoogleAuthBridge;
 }
 
 declare global {
   interface Window {
     drishoDesktop?: DrishoDesktopBridge;
     Capacitor?: CapacitorBridge;
+    google?: {
+      accounts?: {
+        oauth2?: {
+          initTokenClient: (config: {
+            client_id: string;
+            scope: string;
+            callback: (response: {
+              access_token?: string;
+              expires_in?: number;
+              error?: string;
+              error_description?: string;
+            }) => void;
+            error_callback?: (err: { type: string; message?: string }) => void;
+          }) => {
+            requestAccessToken: (overrideConfig?: { prompt?: string }) => void;
+          };
+          revoke: (token: string, done?: () => void) => void;
+        };
+      };
+    };
     showDirectoryPicker?: (options?: {
       id?: string;
       mode?: "read" | "readwrite";
