@@ -1,5 +1,8 @@
 const path = require("path");
-const { app, BrowserWindow, Menu, shell, ipcMain } = require("electron");
+const fsSync = require("fs");
+const fs = require("fs/promises");
+const crypto = require("crypto");
+const { app, BrowserWindow, Menu, shell, ipcMain, dialog } = require("electron");
 
 const APP_URL = "https://drisho-app.vercel.app";
 const WEBSITE_URL = "https://drisho-site.vercel.app";
@@ -132,6 +135,152 @@ function createWindow() {
 
 ipcMain.on("drisho:retry", () => {
   mainWindow?.loadURL(APP_URL);
+});
+
+function resolveSafeChild(baseDir, relPath) {
+  const resolvedBase = path.resolve(baseDir);
+  const resolvedTarget = path.resolve(resolvedBase, relPath);
+  if (
+    resolvedTarget !== resolvedBase &&
+    !resolvedTarget.startsWith(resolvedBase + path.sep)
+  ) {
+    throw new Error(`Unsafe relative path: ${relPath}`);
+  }
+  return resolvedTarget;
+}
+
+function sha256Hex(text) {
+  return crypto.createHash("sha256").update(text, "utf8").digest("hex");
+}
+
+async function collectFolderFiles(baseDir) {
+  const files = [];
+  const entries = await fs.readdir(baseDir, { withFileTypes: true }).catch(() => []);
+  for (const entry of entries) {
+    if (entry.isFile() && (entry.name.endsWith(".fountain") || entry.name.endsWith(".drisho.json"))) {
+      const full = path.join(baseDir, entry.name);
+      const content = await fs.readFile(full, "utf8");
+      files.push({ relPath: entry.name, content });
+    }
+  }
+
+  const snapshotsDir = path.join(baseDir, "snapshots");
+  const snapFolders = await fs.readdir(snapshotsDir, { withFileTypes: true }).catch(() => []);
+  for (const folder of snapFolders) {
+    if (!folder.isDirectory()) continue;
+    const subDir = path.join(snapshotsDir, folder.name);
+    const snapEntries = await fs.readdir(subDir, { withFileTypes: true }).catch(() => []);
+    for (const snap of snapEntries) {
+      if (snap.isFile() && snap.name.endsWith(".json")) {
+        const full = path.join(subDir, snap.name);
+        const content = await fs.readFile(full, "utf8");
+        files.push({
+          relPath: path.posix.join("snapshots", folder.name, snap.name),
+          content,
+        });
+      }
+    }
+  }
+
+  return files;
+}
+
+ipcMain.handle("drisho:storage:getDefaultFolder", async () => {
+  const defaultPath = path.join(app.getPath("documents"), "DRISHO Scripts");
+  return {
+    path: defaultPath,
+    label: path.basename(defaultPath),
+  };
+});
+
+ipcMain.handle("drisho:storage:pickFolder", async () => {
+  const result = await dialog.showOpenDialog(mainWindow, {
+    title: "Choose DRISHO Scripts Folder",
+    properties: ["openDirectory", "createDirectory"],
+  });
+  if (result.canceled || !result.filePaths?.length) {
+    return { canceled: true };
+  }
+  const chosen = result.filePaths[0];
+  await fs.mkdir(chosen, { recursive: true });
+  return {
+    canceled: false,
+    path: chosen,
+    label: path.basename(chosen) || chosen,
+  };
+});
+
+ipcMain.handle("drisho:storage:checkFolder", async (_event, folderPath) => {
+  if (!folderPath || typeof folderPath !== "string") {
+    return { reachable: false, label: "" };
+  }
+  try {
+    const stat = await fs.stat(folderPath);
+    if (!stat.isDirectory()) {
+      return { reachable: false, label: path.basename(folderPath) };
+    }
+    await fs.access(folderPath, fsSync.constants.R_OK | fsSync.constants.W_OK);
+    return {
+      reachable: true,
+      label: path.basename(folderPath) || folderPath,
+    };
+  } catch {
+    return {
+      reachable: false,
+      label: path.basename(folderPath) || folderPath,
+    };
+  }
+});
+
+ipcMain.handle("drisho:storage:readDirectory", async (_event, folderPath) => {
+  await fs.mkdir(folderPath, { recursive: true });
+  const files = await collectFolderFiles(folderPath);
+  return { files };
+});
+
+ipcMain.handle("drisho:storage:writeFiles", async (_event, folderPath, files) => {
+  await fs.mkdir(folderPath, { recursive: true });
+  for (const file of files) {
+    const target = resolveSafeChild(folderPath, file.relPath);
+    await fs.mkdir(path.dirname(target), { recursive: true });
+    await fs.writeFile(target, file.content, "utf8");
+  }
+  return { written: files.length };
+});
+
+ipcMain.handle("drisho:storage:deleteFiles", async (_event, folderPath, relPaths) => {
+  for (const relPath of relPaths) {
+    const target = resolveSafeChild(folderPath, relPath);
+    await fs.unlink(target).catch(() => {});
+  }
+  return { deleted: relPaths.length };
+});
+
+ipcMain.handle("drisho:storage:migrateFolder", async (_event, fromPath, toPath, mode) => {
+  await fs.mkdir(toPath, { recursive: true });
+  const files = await collectFolderFiles(fromPath);
+  let verified = 0;
+
+  for (const file of files) {
+    const expectedHash = sha256Hex(file.content);
+    const dest = resolveSafeChild(toPath, file.relPath);
+    await fs.mkdir(path.dirname(dest), { recursive: true });
+    await fs.writeFile(dest, file.content, "utf8");
+    const written = await fs.readFile(dest, "utf8");
+    if (sha256Hex(written) !== expectedHash) {
+      throw new Error(`Verification failed for ${file.relPath}`);
+    }
+    verified += 1;
+  }
+
+  if (mode === "move") {
+    for (const file of files) {
+      const src = resolveSafeChild(fromPath, file.relPath);
+      await fs.unlink(src).catch(() => {});
+    }
+  }
+
+  return { migrated: files.length, verified };
 });
 
 app.whenReady().then(() => {
