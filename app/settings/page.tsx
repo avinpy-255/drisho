@@ -6,7 +6,10 @@ import { ArrowLeft, Check, Clock, Download, Sparkles } from "lucide-react";
 import { DrishoMark, DrishoWordmark } from "@/components/DrishoLogo";
 import {
   DRISHO_ANDROID_APK_URL,
+  DRISHO_LINUX_APPIMAGE_URL,
+  DRISHO_MAC_DMG_URL,
   DRISHO_WEBSITE_URL,
+  DRISHO_WINDOWS_EXE_URL,
   InstallAppButton,
 } from "@/components/InstallAppButton";
 import { triggerSplashReplay } from "@/components/SplashScreen";
@@ -463,11 +466,41 @@ export default function SettingsPage() {
             App &amp; Backup
           </h2>
           <p className="text-xs text-[var(--text-secondary)]">
-            Install DRISHO for offline use like a desktop/mobile app, or export all scripts,
-            dictionary entries, and settings as a single JSON backup file.
+            Install DRISHO on Windows, macOS, Linux, Android, or iOS/PWA for offline writing, or
+            export all scripts, dictionary entries, and settings as a single JSON backup file.
           </p>
           <div className="flex flex-wrap items-center gap-2.5">
             <InstallAppButton variant="card" />
+            <a
+              href={DRISHO_WINDOWS_EXE_URL}
+              target="_blank"
+              rel="noopener noreferrer"
+              data-testid="download-windows-exe"
+              className="min-h-[44px] px-4 rounded-xl border border-[var(--border-color)] bg-[var(--bg-app)] hover:bg-[var(--bg-subtle)] text-xs font-mono font-semibold uppercase tracking-wider inline-flex items-center gap-2"
+            >
+              <Download className="w-4 h-4 text-[var(--accent)]" />
+              Windows (.exe)
+            </a>
+            <a
+              href={DRISHO_MAC_DMG_URL}
+              target="_blank"
+              rel="noopener noreferrer"
+              data-testid="download-mac-dmg"
+              className="min-h-[44px] px-4 rounded-xl border border-[var(--border-color)] bg-[var(--bg-app)] hover:bg-[var(--bg-subtle)] text-xs font-mono font-semibold uppercase tracking-wider inline-flex items-center gap-2"
+            >
+              <Download className="w-4 h-4 text-[var(--accent)]" />
+              macOS (.dmg)
+            </a>
+            <a
+              href={DRISHO_LINUX_APPIMAGE_URL}
+              target="_blank"
+              rel="noopener noreferrer"
+              data-testid="download-linux-appimage"
+              className="min-h-[44px] px-4 rounded-xl border border-[var(--border-color)] bg-[var(--bg-app)] hover:bg-[var(--bg-subtle)] text-xs font-mono font-semibold uppercase tracking-wider inline-flex items-center gap-2"
+            >
+              <Download className="w-4 h-4 text-[var(--accent)]" />
+              Linux (.AppImage)
+            </a>
             <a
               href={DRISHO_ANDROID_APK_URL}
               target="_blank"
@@ -476,7 +509,7 @@ export default function SettingsPage() {
               className="min-h-[44px] px-4 rounded-xl border border-[var(--border-color)] bg-[var(--bg-app)] hover:bg-[var(--bg-subtle)] text-xs font-mono font-semibold uppercase tracking-wider inline-flex items-center gap-2"
             >
               <Download className="w-4 h-4 text-[var(--accent)]" />
-              Download Android APK
+              Android (.apk)
             </a>
             <a
               href={`${DRISHO_WEBSITE_URL}/#install`}
@@ -485,7 +518,7 @@ export default function SettingsPage() {
               data-testid="visit-website-link"
               className="min-h-[44px] px-4 rounded-xl border border-[var(--border-color)] bg-[var(--bg-app)] hover:bg-[var(--bg-subtle)] text-xs font-mono font-semibold uppercase tracking-wider inline-flex items-center gap-2 text-[var(--text-secondary)]"
             >
-              Website &amp; iOS Guide
+              All Downloads &amp; iOS
             </a>
             <button
               type="button"

@@ -3,8 +3,12 @@
 import React, { useState, useSyncExternalStore } from "react";
 import { Download, ExternalLink, MoreVertical, Share, Smartphone, X } from "lucide-react";
 
-export const DRISHO_ANDROID_APK_URL =
-  "https://github.com/avinpy-255/drisho/releases/latest/download/drisho-android.apk";
+export const DRISHO_RELEASE_BASE =
+  "https://github.com/avinpy-255/drisho/releases/latest/download";
+export const DRISHO_WINDOWS_EXE_URL = `${DRISHO_RELEASE_BASE}/drisho-windows.exe`;
+export const DRISHO_MAC_DMG_URL = `${DRISHO_RELEASE_BASE}/drisho-mac.dmg`;
+export const DRISHO_LINUX_APPIMAGE_URL = `${DRISHO_RELEASE_BASE}/drisho-linux.AppImage`;
+export const DRISHO_ANDROID_APK_URL = `${DRISHO_RELEASE_BASE}/drisho-android.apk`;
 export const DRISHO_WEBSITE_URL = "https://drisho-site.vercel.app";
 
 export interface BeforeInstallPromptEvent extends Event {
@@ -259,7 +263,7 @@ export function InstallAppButton({ variant = "header" }: { variant?: "header" | 
               rel="noopener noreferrer"
               className="min-h-[36px] px-3 rounded-lg border border-[var(--border-color)] bg-[var(--bg-app)] hover:bg-[var(--bg-subtle)] text-[11px] font-mono text-[var(--text-secondary)] inline-flex items-center justify-between gap-2"
             >
-              <span>iPhone &amp; Desktop Guide</span>
+              <span>All Platforms (Win / Mac / Linux / iOS)</span>
               <ExternalLink className="w-3.5 h-3.5" />
             </a>
           </div>

@@ -1,0 +1,102 @@
+name: Desktop App Release (Windows, macOS, Linux)
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    tags: ["v*"]
+    paths:
+      - "desktop/**"
+      - ".github/workflows/desktop-release.yml"
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    name: Build ${{ matrix.os_label }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os_label: Windows (.exe)
+            runner: windows-latest
+            script: build:win
+            artifact_name: drisho-windows-installer
+            file_name: drisho-windows.exe
+          - os_label: macOS (.dmg universal)
+            runner: macos-latest
+            script: build:mac
+            artifact_name: drisho-mac-installer
+            file_name: drisho-mac.dmg
+          - os_label: Linux (.AppImage)
+            runner: ubuntu-latest
+            script: build:linux
+            artifact_name: drisho-linux-installer
+            file_name: drisho-linux.AppImage
+    runs-on: ${{ matrix.runner }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Install desktop dependencies
+        working-directory: desktop
+        run: npm install
+
+      - name: Build installer (${{ matrix.os_label }})
+        working-directory: desktop
+        env:
+          CSC_IDENTITY_AUTO_DISCOVERY: "false"
+        run: npm run ${{ matrix.script }}
+
+      - name: Verify output artifact
+        working-directory: desktop
+        shell: bash
+        run: ls -lh "dist/${{ matrix.file_name }}"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ${{ matrix.artifact_name }}
+          path: desktop/dist/${{ matrix.file_name }}
+          if-no-files-found: error
+
+  publish-release:
+    name: Publish Desktop Installers to GitHub Release
+    needs: build
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/download-artifact@v4
+        with:
+          path: release-assets
+          merge-multiple: true
+
+      - name: Upload installers to GitHub Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          ls -lh release-assets/
+          TAG="${GITHUB_REF_NAME}"
+          if [[ "$TAG" != v* ]]; then
+            APP_VER="$(node -p "require('./package.json').version")"
+            TAG="v${APP_VER}"
+          fi
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            gh release upload "$TAG" \
+              release-assets/drisho-windows.exe \
+              release-assets/drisho-mac.dmg \
+              release-assets/drisho-linux.AppImage \
+              --clobber
+          else
+            gh release create "$TAG" \
+              release-assets/drisho-windows.exe \
+              release-assets/drisho-mac.dmg \
+              release-assets/drisho-linux.AppImage \
+              --title "DRISHO ${TAG} — Desktop & Mobile Apps" \
+              --notes "Download DRISHO installers for Windows (.exe), macOS (.dmg), Linux (.AppImage), and Android (.apk), or visit https://drisho-site.vercel.app."
+          fi
+
