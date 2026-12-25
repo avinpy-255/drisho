@@ -358,5 +358,21 @@ test.describe("DRISHO E2E Flows", () => {
     await page.getByTestId("download-all-zip").click();
     const zipDownload = await zipDownloadPromise;
     expect(zipDownload.suggestedFilename()).toMatch(/\.zip$/);
+
+    // Enable BYOK AI & inspect What-will-be-sent preview in editor
+    await page.getByTestId("ai-enabled-toggle").check();
+    await page.getByTestId("ai-api-key-input").fill("dummy-local-test-key");
+    await page.getByTestId("ai-save-key-btn").click();
+
+    await page.getByTestId("privacy-note-link").click();
+    await page.waitForURL(/\/privacy/);
+    await expect(page.getByText("Offline-First by Default")).toBeVisible();
+
+    await page.goto("/");
+    await page.getByTestId("script-card").first().locator("a").click();
+    await page.waitForURL(/\/script\/.+/);
+    await page.getByTestId("ai-assistant-btn").click();
+    await expect(page.getByTestId("ai-assistant-dialog")).toBeVisible();
+    await expect(page.getByTestId("ai-what-will-be-sent")).toContainText("What will be sent");
   });
 });

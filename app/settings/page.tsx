@@ -1117,6 +1117,13 @@ export default function SettingsPage() {
               <Download className="w-4 h-4" />
               Download all scripts
             </button>
+            <Link
+              href="/privacy"
+              data-testid="privacy-note-link"
+              className="min-h-[44px] px-4 rounded-xl border border-[var(--border-color)] bg-[var(--bg-app)] hover:bg-[var(--bg-subtle)] text-xs font-mono font-semibold uppercase tracking-wider inline-flex items-center gap-2"
+            >
+              Privacy Note
+            </Link>
           </div>
         </section>
       </main>
