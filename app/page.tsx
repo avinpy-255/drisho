@@ -24,6 +24,12 @@ import { StorageStatusBadge } from "@/components/StorageStatusBadge";
 import { createEmptyDocument } from "@/lib/editor/helpers";
 import { createSampleScriptDocument } from "@/lib/editor/sample";
 import { parseFountain } from "@/lib/export";
+import {
+  getValidGoogleToken,
+  resolveRemoteDriveDelete,
+  syncAllWithDriveWithRetry,
+  type PendingRemoteDelete,
+} from "@/lib/google";
 import { deleteScriptFromFolder, loadScriptsFromFolder } from "@/lib/storage";
 import {
   deleteScriptPermanentlyLocal,
@@ -57,6 +63,7 @@ export default function ScriptListPage() {
   const [renameValue, setRenameValue] = useState("");
   const [guideOpen, setGuideOpen] = useState(false);
   const [showWizard, setShowWizard] = useState(false);
+  const [pendingRemoteDeletes, setPendingRemoteDeletes] = useState<PendingRemoteDelete[]>([]);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
 
   const refreshScripts = useCallback(async () => {
@@ -64,6 +71,43 @@ export default function ScriptListPage() {
     setScripts(all.filter((s) => !s.deletedAt));
     setTrashScripts(all.filter((s) => Boolean(s.deletedAt)));
   }, []);
+
+  const runDriveSyncPass = useCallback(async () => {
+    if (typeof navigator !== "undefined" && !navigator.onLine) {
+      setSyncStatus("offline");
+      return;
+    }
+    const [settings, all] = await Promise.all([
+      getSettingsLocal(),
+      getAllScriptsLocal(true),
+    ]);
+    const hasDriveScripts =
+      settings.defaultSyncTarget === "drive" ||
+      settings.integrations?.driveConnected ||
+      all.some((s) => s.syncTarget === "drive");
+    if (!hasDriveScripts) return;
+
+    const token = await getValidGoogleToken();
+    if (!token) return;
+
+    setSyncStatus("syncing");
+    const res = await syncAllWithDriveWithRetry({
+      accessToken: token.accessToken,
+      maxRetries: 2,
+      baseDelayMs: 600,
+    });
+    setSyncStatus(
+      res.state === "synced"
+        ? "synced"
+        : res.state === "waiting"
+          ? "offline"
+          : "conflict",
+    );
+    if (res.pendingRemoteDeletes.length > 0) {
+      setPendingRemoteDeletes(res.pendingRemoteDeletes);
+    }
+    await refreshScripts();
+  }, [refreshScripts]);
 
   useEffect(() => {
     let active = true;
@@ -86,6 +130,8 @@ export default function ScriptListPage() {
         return;
       }
 
+      await runDriveSyncPass();
+
       const supabase = getSupabaseBrowserClient();
       if (supabase) {
         const {
@@ -105,10 +151,18 @@ export default function ScriptListPage() {
         }
       }
     })();
+
+    const onOnlineOrFocus = () => {
+      void runDriveSyncPass();
+    };
+    window.addEventListener("online", onOnlineOrFocus);
+    window.addEventListener("focus", onOnlineOrFocus);
     return () => {
       active = false;
+      window.removeEventListener("online", onOnlineOrFocus);
+      window.removeEventListener("focus", onOnlineOrFocus);
     };
-  }, []);
+  }, [runDriveSyncPass]);
 
   const handleNewScript = async () => {
     const settings = await getSettingsLocal();
@@ -320,6 +374,54 @@ export default function ScriptListPage() {
 
       <main id="main-content" className="flex-1 max-w-4xl w-full mx-auto px-4 py-6 space-y-5">
         <InstallPwaBanner />
+        {pendingRemoteDeletes.length > 0 && (
+          <div
+            data-testid="remote-delete-prompt"
+            className="rounded-xl border border-[var(--warning)]/40 bg-[var(--warning-soft)] p-3.5 space-y-2 text-xs font-mono"
+          >
+            <p className="font-semibold text-[var(--warning)]">
+              Deleted on Google Drive ({pendingRemoteDeletes.length} script
+              {pendingRemoteDeletes.length > 1 ? "s" : ""}):
+            </p>
+            {pendingRemoteDeletes.map((item) => (
+              <div
+                key={item.scriptId}
+                className="flex flex-wrap items-center justify-between gap-2 bg-[var(--bg-surface)] border border-[var(--border-color)] rounded-lg px-3 py-2"
+              >
+                <span className="font-semibold text-[var(--text-primary)]">{item.title}</span>
+                <div className="flex items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={async () => {
+                      const tok = await getValidGoogleToken();
+                      await resolveRemoteDriveDelete(item, "keep_local", tok?.accessToken);
+                      setPendingRemoteDeletes((prev) =>
+                        prev.filter((p) => p.scriptId !== item.scriptId),
+                      );
+                      await refreshScripts();
+                    }}
+                    className="px-2.5 py-1 rounded-lg bg-[var(--accent)] text-[var(--accent-fg)] font-semibold"
+                  >
+                    Keep on device
+                  </button>
+                  <button
+                    type="button"
+                    onClick={async () => {
+                      await resolveRemoteDriveDelete(item, "trash_local");
+                      setPendingRemoteDeletes((prev) =>
+                        prev.filter((p) => p.scriptId !== item.scriptId),
+                      );
+                      await refreshScripts();
+                    }}
+                    className="px-2.5 py-1 rounded-lg bg-[var(--danger-soft)] text-[var(--danger)] font-semibold"
+                  >
+                    Move to Trash
+                  </button>
+                </div>
+              </div>
+            ))}
+          </div>
+        )}
         {showWizard && !showTrash && (
           <OnboardingWizard
             mode="inline"
@@ -439,9 +541,14 @@ export default function ScriptListPage() {
                     </Link>
                   )}
 
-                  <div className="text-xs font-mono text-[var(--text-secondary)] mt-1 flex items-center gap-3">
+                  <div className="text-xs font-mono text-[var(--text-secondary)] mt-1 flex flex-wrap items-center gap-3">
                     <span>Edited {new Date(s.updatedAt).toLocaleString()}</span>
                     <span>· {s.dirty ? "Saved on device" : "Synced"}</span>
+                    {s.syncTarget && s.syncTarget !== "none" && (
+                      <span className="px-1.5 py-0.5 rounded bg-[var(--bg-app)] border border-[var(--border-color)] text-[10px]">
+                        {s.syncTarget === "drive" ? "Drive" : "Supabase"}
+                      </span>
+                    )}
                   </div>
                 </div>
 

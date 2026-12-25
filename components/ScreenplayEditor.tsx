@@ -57,6 +57,7 @@ import {
   formatExportFilename,
   triggerDownload,
 } from "@/lib/export";
+import { syncAllWithDriveWithRetry } from "@/lib/google";
 import {
   createVersionSnapshot,
   getDictionaryLocal,
@@ -141,6 +142,7 @@ export function ScreenplayEditor({ scriptId }: ScreenplayEditorProps) {
   const scriptRef = useRef<ScriptRecord | null>(null);
   const titleRef = useRef<string>("Untitled");
   const sceneMetaRef = useRef<Record<string, SceneMeta>>({});
+  const settingsRef = useRef<AppSettings>(DEFAULT_SETTINGS);
   const typewriterScrollRef = useRef(false);
   const reducedMotionRef = useRef(false);
   const statsTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -175,6 +177,7 @@ export function ScreenplayEditor({ scriptId }: ScreenplayEditorProps) {
   }, [dictionary]);
 
   useEffect(() => {
+    settingsRef.current = settings;
     controllerRef.current.defaultLanguageByElement = settings.defaultLanguageByElement;
     controllerRef.current.smartBengaliPunctuation = settings.smartBengaliPunctuation;
     controllerRef.current.autoDashesAndEllipsis = settings.autoDashesAndEllipsis;
@@ -239,23 +242,49 @@ export function ScreenplayEditor({ scriptId }: ScreenplayEditorProps) {
 
   const editorRef = useRef<ReturnType<typeof useEditor>>(null);
 
-  const performSaveAndSync = useCallback(async (createSnapshot = false) => {
-    const rec = scriptRef.current;
-    const ed = editorRef.current;
-    if (!rec || !ed) return;
-    const doc = extractScriptBlocks(ed, sceneMetaRef.current);
-    setCurrentDoc(doc);
+  const runCloudSync = useCallback(async (saved: ScriptRecord) => {
+    const target = saved.syncTarget ?? settingsRef.current.defaultSyncTarget ?? "none";
 
-    const updated = await saveLocalDraft(rec, doc, titleRef.current);
-    scriptRef.current = updated;
-
-    if (createSnapshot) {
-      await createVersionSnapshot(updated.id, updated.content, updated.userId);
-      lastVersionTimeRef.current = Date.now();
+    if (target === "drive") {
+      if (typeof navigator !== "undefined" && !navigator.onLine) {
+        setSyncStatus("offline");
+        return;
+      }
+      setSyncStatus("syncing");
+      const driveRes = await syncAllWithDriveWithRetry({
+        maxRetries: 1,
+        baseDelayMs: 400,
+        scriptIdToQueueOnFail: saved.id,
+      });
+      setSyncStatus(
+        driveRes.state === "synced"
+          ? "synced"
+          : driveRes.state === "waiting"
+            ? "offline"
+            : "conflict",
+      );
+      const mineConflict = driveRes.conflicts.find((c) => c.conflictOf === saved.id);
+      if (mineConflict) {
+        setConflictCopyId(mineConflict.id);
+      }
+      const refreshed = await getScriptLocal(saved.id);
+      if (refreshed) {
+        scriptRef.current = refreshed;
+      }
+      return;
     }
 
-    setSyncStatus(navigator.onLine ? "syncing" : "offline");
-    const res = await syncScriptWithServer(updated);
+    if (target === "none") {
+      setSyncStatus(
+        typeof navigator !== "undefined" && !navigator.onLine ? "offline" : "saved_local",
+      );
+      return;
+    }
+
+    setSyncStatus(
+      typeof navigator !== "undefined" && !navigator.onLine ? "offline" : "syncing",
+    );
+    const res = await syncScriptWithServer(saved);
     setSyncStatus(res.status);
     if (res.script) {
       scriptRef.current = res.script;
@@ -264,6 +293,44 @@ export function ScreenplayEditor({ scriptId }: ScreenplayEditorProps) {
       setConflictCopyId(res.conflictCopy.id);
     }
   }, []);
+
+  const handleChangeSyncTarget = useCallback(
+    async (nextTarget: SyncTarget) => {
+      if (!scriptRef.current) return;
+      const updated: ScriptRecord = {
+        ...scriptRef.current,
+        syncTarget: nextTarget,
+        updatedAt: new Date().toISOString(),
+        dirty: true,
+      };
+      scriptRef.current = updated;
+      setSyncTarget(nextTarget);
+      await saveScriptLocal(updated);
+      await runCloudSync(updated);
+    },
+    [runCloudSync],
+  );
+
+  const performSaveAndSync = useCallback(
+    async (createSnapshot = false) => {
+      const rec = scriptRef.current;
+      const ed = editorRef.current;
+      if (!rec || !ed) return;
+      const doc = extractScriptBlocks(ed, sceneMetaRef.current);
+      setCurrentDoc(doc);
+
+      const updated = await saveLocalDraft(rec, doc, titleRef.current);
+      scriptRef.current = updated;
+
+      if (createSnapshot) {
+        await createVersionSnapshot(updated.id, updated.content, updated.userId);
+        lastVersionTimeRef.current = Date.now();
+      }
+
+      await runCloudSync(updated);
+    },
+    [runCloudSync],
+  );
 
   useEffect(() => {
     controllerRef.current.onShortcutAction = (action) => {
@@ -348,21 +415,14 @@ export function ScreenplayEditor({ scriptId }: ScreenplayEditorProps) {
         }
       }, 500);
 
-      // Sync to Supabase ~3s after typing stops (Spec 7)
+      // Sync to configured cloud target ~3s after typing stops
       remoteSyncTimerRef.current = setTimeout(async () => {
         const rec = scriptRef.current;
         if (!rec) return;
         const doc = extractScriptBlocks(ed, sceneMetaRef.current);
         const saved = await saveLocalDraft(rec, doc, titleRef.current);
         scriptRef.current = saved;
-        const res = await syncScriptWithServer(saved);
-        setSyncStatus(res.status);
-        if (res.script) {
-          scriptRef.current = res.script;
-        }
-        if (res.conflictCopy) {
-          setConflictCopyId(res.conflictCopy.id);
-        }
+        await runCloudSync(saved);
       }, 3000);
     },
     onSelectionUpdate({ editor: ed }) {
@@ -437,29 +497,38 @@ export function ScreenplayEditor({ scriptId }: ScreenplayEditorProps) {
     };
   }, [scriptId, editor]);
 
-  // Sync when tab is hidden & on online/offline transitions (Spec 7)
+  // Sync when tab is hidden, window regains focus, & on online/offline transitions
   useEffect(() => {
     const handleVisibility = () => {
       if (document.visibilityState === "hidden" && scriptRef.current?.dirty) {
         performSaveAndSync(false);
       }
     };
+    const handleFocus = () => {
+      const target =
+        scriptRef.current?.syncTarget ?? settingsRef.current.defaultSyncTarget ?? "none";
+      if (target === "drive" && navigator.onLine && scriptRef.current) {
+        void runCloudSync(scriptRef.current);
+      }
+    };
     const handleOffline = () => setSyncStatus("offline");
     const handleOnline = () => {
-      if (scriptRef.current?.dirty) {
-        performSaveAndSync(false);
+      if (scriptRef.current) {
+        void runCloudSync(scriptRef.current);
       }
     };
 
     document.addEventListener("visibilitychange", handleVisibility);
+    window.addEventListener("focus", handleFocus);
     window.addEventListener("offline", handleOffline);
     window.addEventListener("online", handleOnline);
     return () => {
       document.removeEventListener("visibilitychange", handleVisibility);
+      window.removeEventListener("focus", handleFocus);
       window.removeEventListener("offline", handleOffline);
       window.removeEventListener("online", handleOnline);
     };
-  }, [performSaveAndSync]);
+  }, [performSaveAndSync, runCloudSync]);
 
   const handleTitleChange = async (newTitle: string) => {
     setTitle(newTitle);
@@ -739,6 +808,18 @@ export function ScreenplayEditor({ scriptId }: ScreenplayEditorProps) {
           </div>
 
           <div className="flex items-center gap-1 shrink-0">
+            <select
+              aria-label="Script cloud sync target"
+              data-testid="script-sync-target-select"
+              value={syncTarget ?? settings.defaultSyncTarget ?? "none"}
+              onChange={(e) => handleChangeSyncTarget(e.target.value as SyncTarget)}
+              className="hidden xl:inline-block min-h-[34px] px-2 rounded-lg border border-[var(--border-color)] bg-[var(--bg-app)] text-[11px] font-mono text-[var(--text-secondary)]"
+              title="One cloud sync target per script"
+            >
+              <option value="none">Local only</option>
+              <option value="drive">Drive</option>
+              <option value="supabase">Supabase</option>
+            </select>
             <span
               data-testid="sync-status"
               className={`hidden lg:inline-flex items-center px-2.5 py-1 rounded-full text-xs font-mono font-medium ${
