@@ -3,14 +3,22 @@
 </p>
 
 <p align="center">
-  <strong>Offline-first Bengali screenplay editor for desktop and mobile.</strong><br />
+  <strong>Offline-first Bengali screenplay editor for Windows, macOS, Linux, Android, iOS, and Web.</strong><br />
   Type phonetic <em>Banglish</em> and get Unicode NFC Bengali inside a distraction-free screenplay studio with Fountain, Markdown, TXT, and print-to-PDF exports.
+</p>
+
+<p align="center">
+  <a href="https://drisho-site.vercel.app">Website &amp; Downloads</a> ·
+  <a href="https://drisho-app.vercel.app">Open Live App (PWA)</a> ·
+  <a href="https://github.com/avinpy-255/drisho/releases/latest">Latest Releases</a>
 </p>
 
 <p align="center">
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-bd93f9.svg?style=flat-square" alt="MIT License" /></a>
   <img src="https://img.shields.io/badge/Next.js-16-282a36.svg?style=flat-square&logo=nextdotjs" alt="Next.js 16" />
   <img src="https://img.shields.io/badge/TypeScript-5-282a36.svg?style=flat-square&logo=typescript" alt="TypeScript" />
+  <img src="https://img.shields.io/badge/Electron-Desktop-282a36.svg?style=flat-square&logo=electron" alt="Electron Desktop" />
+  <img src="https://img.shields.io/badge/Capacitor-Mobile-282a36.svg?style=flat-square&logo=capacitor" alt="Capacitor Mobile" />
   <img src="https://img.shields.io/badge/PWA-Offline--First-50fa7b.svg?style=flat-square" alt="Offline-First PWA" />
 </p>
 
@@ -18,12 +26,15 @@
 
 ## Contents
 
+- [Live Links & Downloads](#live-links--downloads)
 - [Features](#features)
 - [Install & Run](#install--run)
-  - [1. Install as an App (PWA)](#1-install-as-an-app-pwa)
-  - [2. Run Locally from Source](#2-run-locally-from-source)
-  - [3. Self-Host with Docker](#3-self-host-with-docker)
-  - [4. Deploy to Vercel (+ Optional Supabase Sync)](#4-deploy-to-vercel--optional-supabase-sync)
+  - [1. Pre-Built Desktop & Mobile Installers](#1-pre-built-desktop--mobile-installers)
+  - [2. Install as a Web App (PWA — iOS, Desktop, Android)](#2-install-as-a-web-app-pwa--ios-desktop-android)
+  - [3. Run Locally from Source](#3-run-locally-from-source)
+  - [4. Build Desktop / Mobile Wrappers from Source](#4-build-desktop--mobile-wrappers-from-source)
+  - [5. Self-Host with Docker](#5-self-host-with-docker)
+  - [6. Deploy to Vercel (+ Optional Supabase Sync)](#6-deploy-to-vercel--optional-supabase-sync)
 - [Keyboard Shortcuts & Screenplay Formatting](#keyboard-shortcuts--screenplay-formatting)
 - [How Banglish Transliteration Works](#how-banglish-transliteration-works)
 - [Export Formats](#export-formats)
@@ -35,13 +46,29 @@
 
 ---
 
+## Live Links & Downloads
+
+- **Website & One-Click Downloads:** [https://drisho-site.vercel.app](https://drisho-site.vercel.app)
+- **Live Web App (Offline PWA):** [https://drisho-app.vercel.app](https://drisho-app.vercel.app)
+- **GitHub Releases (`v0.2.0`):** [https://github.com/avinpy-255/drisho/releases/latest](https://github.com/avinpy-255/drisho/releases/latest)
+
+| Platform | Package | Download / Install |
+| --- | --- | --- |
+| **Windows (10/11 x64)** | NSIS Setup `.exe` | [`drisho-windows.exe`](https://github.com/avinpy-255/drisho/releases/latest/download/drisho-windows.exe) |
+| **Linux (x86_64)** | Portable `.AppImage` | [`drisho-linux.AppImage`](https://github.com/avinpy-255/drisho/releases/latest/download/drisho-linux.AppImage) |
+| **macOS (Apple Silicon & Intel)** | Universal `.dmg` | [`drisho-mac.dmg`](https://github.com/avinpy-255/drisho/releases/latest/download/drisho-mac.dmg) *(built via `desktop/` CI or `npm run build:mac` on macOS)* |
+| **Android** | Signed `.apk` | [`drisho-android.apk`](https://github.com/avinpy-255/drisho/releases/latest/download/drisho-android.apk) |
+| **iPhone / iPad & Browsers** | Offline PWA (`/?install=1`) | Open [drisho-app.vercel.app/?install=1](https://drisho-app.vercel.app/?install=1) in Safari → **Share → Add to Home Screen** (Capacitor Xcode project also included in `mobile/ios/`) |
+
+---
+
 ## Features
 
 - **Banglish → Bengali phonetic typing**: Self-contained Avro-style parser with zero GPL/MPL dependencies, a built-in casual spelling list (`bhalo` → `ভালো`, `jabo` → `যাবো`), up to 4 live candidate suggestions + original Roman fallback, immediate `Backspace` revert, tap-to-reopen suggestions, and a learning personal dictionary.
 - **Zero-friction onboarding**: Includes a one-click **Try Sample Script** starter screenplay on the home screen and an in-app **Banglish & Shortcut Guide** (`Guide` / `?` button).
 - **Screenplay editor on PC & phone**: Built on TipTap/ProseMirror with 7 screenplay block types, smart `Enter` element flow, **Focus mode**, **Typewriter scroll**, inline **Roman/Bengali view toggle**, smart quotes/dashes/ellipsis (`--` → `—`, `...` → `…`, `.` → `।`), character/location/time-of-day autocomplete, `Ctrl/Cmd+K` scene navigator, `Ctrl/Cmd+F` find & replace, live word/scene/page counts, and a mobile floating toolbar tracked above the virtual keyboard (`visualViewport`).
 - **Structure, planning & revision**: **Scene Corkboard** with drag-and-drop reordering, `Draft / Rewrite / Done` status & color tags, private per-scene notes (never exported), side-by-side **Version Compare**, **Restore Single Scene** from any snapshot, and **Script Statistics** (pages, dialogue share per character, longest scenes, scenes per location).
-- **Offline-first PWA**: Saves drafts to IndexedDB (~500 ms debounce), retains up to 50 snapshots per script, caches the app shell via [`public/sw.js`](public/sw.js), and installs as a standalone desktop or mobile app via **Install App**.
+- **Offline-first & cross-platform**: Saves drafts to IndexedDB (~500 ms debounce), retains up to 50 snapshots per script, caches the app shell via [`public/sw.js`](public/sw.js), installs as a standalone PWA (with direct `/?install=1` mobile banner & **Settings → App & Backup** links), and packages native desktop (Electron: Windows `.exe`, macOS `.dmg`, Linux `.AppImage`) and mobile (Capacitor Android `.apk` & iOS Xcode project) wrappers.
 - **Optional Supabase cloud sync**: Email/password sign-in and sign-up, optimistic revision checks that preserve both copies as `(Conflict)` scripts if edited simultaneously on two devices, plus synced dictionary and theme preferences.
 - **Three dark themes & accessibility**: **Dracula**, **Cyberpunk**, and **Matte Black** with live preview cards, optional time-of-day auto-switching, `Reduced motion` mode, skip-to-content navigation, `Esc`-dismissible dialogs, and focus-visible outlines.
 - **Standard & Bengali-aware exports**: Print-to-PDF (`A4` / `US Letter`, optional title page & scene numbers), `.txt`, `.md`, `.fountain` (bidirectional export + import), and full JSON backup.
@@ -52,14 +79,28 @@
 
 DRISHO runs **100% locally in your browser** by default—no database, API keys, or login required.
 
-### 1. Install as an App (PWA)
+### 1. Pre-Built Desktop & Mobile Installers
 
-When hosted over HTTPS (or running on `http://localhost:3000`):
+Download ready-to-run installers from the [Website](https://drisho-site.vercel.app/#install) or [GitHub Releases](https://github.com/avinpy-255/drisho/releases/latest):
 
-- **Desktop Chrome / Edge / Android**: Click **Install App** in the top navigation bar or under **Settings → App & Backup**.
-- **iPhone / iPad Safari**: Tap **Share → Add to Home Screen**.
+- **Windows (`.exe`)**: Download `drisho-windows.exe` and run the NSIS setup wizard.
+- **Linux (`.AppImage`)**:
+  ```bash
+  chmod +x ~/Downloads/drisho-linux.AppImage
+  ~/Downloads/drisho-linux.AppImage
+  ```
+  *(If your distribution restricts Chromium's unprivileged SUID sandbox, pass `--no-sandbox`.)*
+- **macOS (`.dmg`)**: Download `drisho-mac.dmg`, drag **DRISHO** to **Applications**, and on first launch Right-click → **Open** (or build directly on a Mac from [`desktop/`](desktop/)).
+- **Android (`.apk`)**: Download `drisho-android.apk` on your phone, allow browser installs once if prompted, and install.
 
-### 2. Run Locally from Source
+### 2. Install as a Web App (PWA — iOS, Desktop, Android)
+
+Visit [https://drisho-app.vercel.app/?install=1](https://drisho-app.vercel.app/?install=1) (or run locally at `http://localhost:3000`):
+
+- **iPhone / iPad Safari**: Open in **Safari** and tap **Share → Add to Home Screen** (Apple restricts direct `.ipa` website downloads outside TestFlight/App Store).
+- **Desktop Chrome / Edge / Android Chrome**: Click **Install App** in the top bar (or **Install Now** on the banner) or under **Settings → App & Backup**.
+
+### 3. Run Locally from Source
 
 Requires **Node.js 20+** and **npm**:
 
@@ -72,7 +113,27 @@ npm run dev
 
 Open [http://localhost:3000](http://localhost:3000).
 
-### 3. Self-Host with Docker
+### 4. Build Desktop / Mobile Wrappers from Source
+
+- **Desktop (Electron — [`desktop/`](desktop/))**:
+  ```bash
+  cd desktop
+  npm install
+  npm start            # Launch locally
+  npm run build:win    # Windows .exe installer
+  npm run build:mac    # macOS universal .dmg (run on macOS)
+  npm run build:linux  # Linux x86_64 .AppImage
+  ```
+- **Mobile (Capacitor — [`mobile/`](mobile/))**:
+  ```bash
+  cd mobile
+  npm install
+  npx cap sync
+  # Open mobile/android in Android Studio (or run ./gradlew assembleRelease with Java 21 + Android SDK)
+  # Open mobile/ios/App/App.xcodeproj in Xcode on macOS for iOS signing / TestFlight
+  ```
+
+### 5. Self-Host with Docker
 
 Run a standalone production container using [`Dockerfile`](Dockerfile) and [`docker-compose.yml`](docker-compose.yml):
 
@@ -82,7 +143,7 @@ docker compose up --build -d
 
 Open [http://localhost:3000](http://localhost:3000). To enable Supabase sync inside the container build, export `NEXT_PUBLIC_SUPABASE_URL` and `NEXT_PUBLIC_SUPABASE_ANON_KEY` (or put them in `.env`) before building.
 
-### 4. Deploy to Vercel (+ Optional Supabase Sync)
+### 6. Deploy to Vercel (+ Optional Supabase Sync)
 
 1. Push this repo to GitHub and import it in **Vercel** (zero environment variables needed for local-only mode).
 2. *(Optional)* Enable multi-device cloud sync with **Supabase**:
@@ -196,12 +257,14 @@ app/
   dictionary/       Personal Banglish -> Bengali dictionary manager
   login/            Optional Supabase sign-in & account creation
   script/[id]/      Screenplay editor & dedicated print preview route
-  settings/         Theme picker (Dracula, Cyberpunk, Matte Black), auto-switch, export & backup
+  settings/         Theme picker (Dracula, Cyberpunk, Matte Black), downloads/PWA & JSON backup
   globals.css       Tailwind v4 theme bindings, screenplay layout, print styles
   themes.css        Design tokens, dither splash animations, reduced-motion rules
   manifest.ts       PWA manifest
   opengraph-image.tsx  Dynamic 1200x630 Open Graph card
 components/         ScreenplayEditor, CorkboardPanel, VersionsDialog, ScriptStatsModal, DrishoLogo, SplashScreen, InstallAppButton, QuickGuideModal, PrintView
+desktop/            Electron wrapper & electron-builder config (Windows .exe, macOS .dmg, Linux .AppImage)
+mobile/             Capacitor Android & iOS native wrapper projects (Android Studio & Xcode)
 lib/
   translit/         Pure Avro-style parser, casual wordlist, candidate ranker
   editor/           TipTap schema, RomanOriginMark, scene reorder/diff/stats, sample script, shortcuts, helpers
@@ -214,6 +277,7 @@ public/
 docs/               v1 specification and DRISHO v2 brand/feature plan
 supabase/migrations/  Postgres schema & RLS policies
 tests/              Vitest unit tests & Playwright E2E suite
+.github/workflows/  CI verification, Android APK release, and Desktop installer release workflows
 ```
 
 ---
@@ -222,7 +286,7 @@ tests/              Vitest unit tests & Playwright E2E suite
 
 - Read [`CONTRIBUTING.md`](CONTRIBUTING.md) before opening a pull request.
 - See [`SECURITY.md`](SECURITY.md) for reporting vulnerabilities privately and deployment security guidelines.
-- Automated CI runs `npm run lint`, `npm run typecheck`, `npm test`, and `npm run build` via [`.github/workflows/ci.yml`](.github/workflows/ci.yml).
+- Automated CI runs `npm run lint`, `npm run typecheck`, `npm test`, and `npm run build` via [`.github/workflows/ci.yml`](.github/workflows/ci.yml), alongside [`mobile-release.yml`](.github/workflows/mobile-release.yml) and [`desktop-release.yml`](.github/workflows/desktop-release.yml).
 
 ## License
 
