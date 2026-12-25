@@ -27,10 +27,18 @@ interface ScriptAppDB extends DBSchema {
     key: string;
     value: AppSettings;
   };
+  handles: {
+    key: string;
+    value: unknown;
+  };
+  meta: {
+    key: string;
+    value: unknown;
+  };
 }
 
 const DB_NAME = "script-app-db";
-const DB_VERSION = 1;
+const DB_VERSION = 2;
 
 let dbPromise: Promise<IDBPDatabase<ScriptAppDB>> | null = null;
 
@@ -54,6 +62,12 @@ function getDb(): Promise<IDBPDatabase<ScriptAppDB>> {
         }
         if (!db.objectStoreNames.contains("settings")) {
           db.createObjectStore("settings");
+        }
+        if (!db.objectStoreNames.contains("handles")) {
+          db.createObjectStore("handles");
+        }
+        if (!db.objectStoreNames.contains("meta")) {
+          db.createObjectStore("meta");
         }
       },
     });
@@ -165,7 +179,42 @@ export async function getSettingsLocal(): Promise<AppSettings> {
       ...DEFAULT_SETTINGS.defaultLanguageByElement,
       ...(saved.defaultLanguageByElement || {}),
     },
+    integrations: {
+      ...DEFAULT_SETTINGS.integrations,
+      ...(saved.integrations || {}),
+    },
+    ai: {
+      ...DEFAULT_SETTINGS.ai,
+      ...(saved.ai || {}),
+    },
   };
+}
+
+export async function getStoredFolderHandle(): Promise<FileSystemDirectoryHandle | null> {
+  const db = await getDb();
+  const handle = await db.get("handles", "folderHandle");
+  return (handle as FileSystemDirectoryHandle | undefined) ?? null;
+}
+
+export async function setStoredFolderHandle(
+  handle: FileSystemDirectoryHandle | null,
+): Promise<void> {
+  const db = await getDb();
+  if (!handle) {
+    await db.delete("handles", "folderHandle");
+    return;
+  }
+  await db.put("handles", handle, "folderHandle");
+}
+
+export async function getStorageMeta<T = unknown>(key: string): Promise<T | undefined> {
+  const db = await getDb();
+  return (await db.get("meta", key)) as T | undefined;
+}
+
+export async function setStorageMeta(key: string, value: unknown): Promise<void> {
+  const db = await getDb();
+  await db.put("meta", value, key);
 }
 
 export async function saveSettingsLocal(settings: AppSettings): Promise<void> {

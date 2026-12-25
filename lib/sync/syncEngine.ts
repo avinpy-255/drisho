@@ -1,4 +1,5 @@
 import { normalizeDocument } from "@/lib/export/utils";
+import { recordLastSavedAt, syncScriptToFolder } from "@/lib/storage/folderStorage";
 import {
   DEFAULT_SETTINGS,
   normalizeThemeMode,
@@ -65,6 +66,8 @@ export async function saveLocalDraft(
     dirty: true,
   };
   await saveScriptLocal(updated);
+  await syncScriptToFolder(updated);
+  await recordLastSavedAt(updated.updatedAt);
   return updated;
 }
 
@@ -84,6 +87,15 @@ export async function createVersionSnapshot(
     createdAt: new Date().toISOString(),
   };
   await saveVersionLocal(version);
+
+  try {
+    const parentScript = await getScriptLocal(scriptId);
+    if (parentScript) {
+      await syncScriptToFolder(parentScript);
+    }
+  } catch {
+    // Ignore folder sync failures during snapshot creation
+  }
 
   const supabase = getSupabaseBrowserClient();
   if (supabase && typeof navigator !== "undefined" && navigator.onLine) {
@@ -128,6 +140,11 @@ export async function createVersionSnapshot(
  * and refreshes the original script ID with server state.
  */
 export async function syncScriptWithServer(script: ScriptRecord): Promise<SyncResult> {
+  // v3: One cloud per script — scripts targeting Drive or None never push to Supabase
+  if (script.syncTarget === "none" || script.syncTarget === "drive") {
+    return { status: "saved_local", script };
+  }
+
   if (typeof navigator !== "undefined" && !navigator.onLine) {
     return { status: "offline", script };
   }

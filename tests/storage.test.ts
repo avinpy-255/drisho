@@ -1,5 +1,10 @@
 import { describe, expect, it } from "vitest";
 import {
+  formatRelativeSavedTime,
+  isBackupOverdue,
+} from "@/lib/storage/folderStorage";
+import { detectStorageCapabilities } from "@/lib/storage/platform";
+import {
   deserializeScriptFromFiles,
   scriptBaseFilename,
   serializeScriptToFiles,
@@ -165,5 +170,27 @@ describe("v3 pure-TS ZIP archive builder", () => {
     const view = new DataView(zip.buffer, zip.byteOffset, zip.byteLength);
     expect(view.getUint16(eocdOffset + 8, true)).toBe(2);
     expect(view.getUint16(eocdOffset + 10, true)).toBe(2);
+  });
+});
+
+describe("v3 storage capability & backup helpers", () => {
+  it("reports backup overdue after 7 days only when scripts exist", () => {
+    const now = Date.parse("2026-12-25T12:00:00.000Z");
+    expect(isBackupOverdue(undefined, 0, now)).toBe(false);
+    expect(isBackupOverdue(undefined, 2, now)).toBe(true);
+    expect(isBackupOverdue("2026-12-20T12:00:00.000Z", 2, now)).toBe(false);
+    expect(isBackupOverdue("2026-12-10T12:00:00.000Z", 2, now)).toBe(true);
+  });
+
+  it("formats relative saved times cleanly", () => {
+    const now = Date.parse("2026-12-25T12:00:30.000Z");
+    expect(formatRelativeSavedTime("2026-12-25T12:00:29.000Z", now)).toBe("just now");
+    expect(formatRelativeSavedTime("2026-12-25T12:00:10.000Z", now)).toBe("20s ago");
+    expect(formatRelativeSavedTime("2026-12-25T11:55:30.000Z", now)).toBe("5m ago");
+  });
+
+  it("detects storage capabilities without throwing in jsdom", () => {
+    const caps = detectStorageCapabilities();
+    expect(["electron", "web-fs", "capacitor", "app-only"]).toContain(caps.capability);
   });
 });
