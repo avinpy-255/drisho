@@ -136,6 +136,18 @@ function reconcileSceneMeta(
     }
   }
 
+  // If tiptap was not included and scene count matches, preserve stable scene IDs.
+  const metaPairs = Object.entries(sourceMeta);
+  if (sidecar.tiptap === undefined && fountainScenes.length === metaPairs.length) {
+    const out: Record<string, SceneMeta> = {};
+    for (let i = 0; i < metaPairs.length; i++) {
+      const [origId, meta] = metaPairs[i];
+      fountainScenes[i].id = origId;
+      out[origId] = meta;
+    }
+    return { sceneMeta: out, stale: false };
+  }
+
   // Otherwise .fountain was edited externally: remap sceneMeta by scene order if counts match,
   // and flag stale so UI can warn that line-level metadata may have shifted.
   const out: Record<string, SceneMeta> = {};
@@ -319,3 +331,4 @@ export function deserializeScriptFromFiles(options: {
     sidecarStale,
   };
 }
+
