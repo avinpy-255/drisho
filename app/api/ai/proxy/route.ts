@@ -1,10 +1,5 @@
 import type { NextRequest } from "next/server";
-
-const ALLOWED_HOSTS = new Set([
-  "api.openai.com",
-  "api.anthropic.com",
-  "generativelanguage.googleapis.com",
-]);
+import { isAllowedAiProxyUrl } from "@/lib/ai/proxyAllowlist";
 
 const ALLOWED_FORWARD_HEADERS = new Set([
   "authorization",
@@ -13,15 +8,6 @@ const ALLOWED_FORWARD_HEADERS = new Set([
   "x-goog-api-key",
   "content-type",
 ]);
-
-export function isAllowedAiProxyUrl(rawUrl: string): boolean {
-  try {
-    const parsed = new URL(rawUrl);
-    return parsed.protocol === "https:" && ALLOWED_HOSTS.has(parsed.hostname);
-  } catch {
-    return false;
-  }
-}
 
 /**
  * Tiny stateless proxy for BYOK providers that refuse direct browser CORS requests.
