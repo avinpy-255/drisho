@@ -1,0 +1,19 @@
+{
+  "appId": "com.drisho.app",
+  "appName": "DRISHO",
+  "webDir": "www",
+  "server": {
+    "url": "https://drisho-app.vercel.app",
+    "cleartext": false,
+    "errorPath": "offline.html"
+  },
+  "android": {
+    "backgroundColor": "#1e1f29",
+    "allowMixedContent": false
+  },
+  "ios": {
+    "backgroundColor": "#1e1f29",
+    "contentInset": "automatic"
+  }
+}
+

@@ -1,0 +1,7 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="app_name">DRISHO</string>
+    <string name="title_activity_main">DRISHO</string>
+    <string name="package_name">com.drisho.app</string>
+    <string name="custom_url_scheme">com.drisho.app</string>
+</resources>

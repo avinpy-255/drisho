@@ -4,7 +4,11 @@ import React, { useEffect, useState } from "react";
 import Link from "next/link";
 import { ArrowLeft, Check, Clock, Download, Sparkles } from "lucide-react";
 import { DrishoMark, DrishoWordmark } from "@/components/DrishoLogo";
-import { InstallAppButton } from "@/components/InstallAppButton";
+import {
+  DRISHO_ANDROID_APK_URL,
+  DRISHO_WEBSITE_URL,
+  InstallAppButton,
+} from "@/components/InstallAppButton";
 import { triggerSplashReplay } from "@/components/SplashScreen";
 import { formatExportFilename, triggerDownload } from "@/lib/export";
 import {
@@ -464,6 +468,25 @@ export default function SettingsPage() {
           </p>
           <div className="flex flex-wrap items-center gap-2.5">
             <InstallAppButton variant="card" />
+            <a
+              href={DRISHO_ANDROID_APK_URL}
+              target="_blank"
+              rel="noopener noreferrer"
+              data-testid="download-android-apk"
+              className="min-h-[44px] px-4 rounded-xl border border-[var(--border-color)] bg-[var(--bg-app)] hover:bg-[var(--bg-subtle)] text-xs font-mono font-semibold uppercase tracking-wider inline-flex items-center gap-2"
+            >
+              <Download className="w-4 h-4 text-[var(--accent)]" />
+              Download Android APK
+            </a>
+            <a
+              href={`${DRISHO_WEBSITE_URL}/#install`}
+              target="_blank"
+              rel="noopener noreferrer"
+              data-testid="visit-website-link"
+              className="min-h-[44px] px-4 rounded-xl border border-[var(--border-color)] bg-[var(--bg-app)] hover:bg-[var(--bg-subtle)] text-xs font-mono font-semibold uppercase tracking-wider inline-flex items-center gap-2 text-[var(--text-secondary)]"
+            >
+              Website &amp; iOS Guide
+            </a>
             <button
               type="button"
               onClick={handleDownloadAllBackup}

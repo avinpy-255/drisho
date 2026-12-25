@@ -1,0 +1,109 @@
+name: Mobile App Release (Android APK & iOS)
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    tags: ["v*"]
+    paths:
+      - "mobile/**"
+      - ".github/workflows/mobile-release.yml"
+
+permissions:
+  contents: write
+
+jobs:
+  build-android-apk:
+    name: Build & Publish Android APK
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - name: Install Capacitor dependencies & sync Android
+        working-directory: mobile
+        run: |
+          npm install
+          npx cap sync android
+
+      - name: Build release APK
+        working-directory: mobile/android
+        run: |
+          chmod +x gradlew
+          ./gradlew assembleRelease --no-daemon
+
+      - name: Align and sign Android APK
+        id: sign
+        env:
+          ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: |
+          mkdir -p dist
+          UNSIGNED_APK="mobile/android/app/build/outputs/apk/release/app-release-unsigned.apk"
+          BUILD_TOOLS="$(ls -d "${ANDROID_HOME}/build-tools/"* | sort -V | tail -n 1)"
+
+          if [ -n "$ANDROID_KEYSTORE_BASE64" ]; then
+            echo "$ANDROID_KEYSTORE_BASE64" | base64 --decode > release.jks
+            KS_PASS="${ANDROID_KEYSTORE_PASSWORD}"
+            KEY_ALIAS="${ANDROID_KEY_ALIAS:-drisho}"
+            KEY_PASS="${ANDROID_KEY_PASSWORD:-$KS_PASS}"
+          else
+            KS_PASS="drisho-release-signing"
+            KEY_ALIAS="drisho"
+            KEY_PASS="$KS_PASS"
+            keytool -genkeypair -v \
+              -keystore release.jks \
+              -storetype PKCS12 \
+              -alias "$KEY_ALIAS" \
+              -keyalg RSA \
+              -keysize 2048 \
+              -validity 10000 \
+              -storepass "$KS_PASS" \
+              -keypass "$KEY_PASS" \
+              -dname "CN=DRISHO, OU=OpenSource, O=DRISHO, L=Kolkata, ST=WB, C=IN"
+          fi
+
+          "${BUILD_TOOLS}/zipalign" -p -f 4 "$UNSIGNED_APK" dist/drisho-aligned.apk
+          "${BUILD_TOOLS}/apksigner" sign \
+            --ks release.jks \
+            --ks-key-alias "$KEY_ALIAS" \
+            --ks-pass "pass:${KS_PASS}" \
+            --key-pass "pass:${KEY_PASS}" \
+            --out dist/drisho-android.apk \
+            dist/drisho-aligned.apk
+          "${BUILD_TOOLS}/apksigner" verify --verbose dist/drisho-android.apk
+          rm -f release.jks dist/drisho-aligned.apk
+          ls -lh dist/drisho-android.apk
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: drisho-android-apk
+          path: dist/drisho-android.apk
+
+      - name: Publish APK to GitHub Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          TAG="${GITHUB_REF_NAME}"
+          if [[ "$TAG" != v* ]]; then
+            APP_VER="$(node -p "require('./package.json').version")"
+            TAG="v${APP_VER}"
+          fi
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            gh release upload "$TAG" dist/drisho-android.apk --clobber
+          else
+            gh release create "$TAG" dist/drisho-android.apk \
+              --title "DRISHO ${TAG} — Android APK" \
+              --notes "Download **drisho-android.apk** directly on Android (or install the PWA from https://drisho-app.vercel.app or https://drisho-site.vercel.app)."
+          fi
+

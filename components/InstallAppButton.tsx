@@ -1,7 +1,11 @@
 "use client";
 
 import React, { useState, useSyncExternalStore } from "react";
-import { Download, MoreVertical, Share, Smartphone, X } from "lucide-react";
+import { Download, ExternalLink, MoreVertical, Share, Smartphone, X } from "lucide-react";
+
+export const DRISHO_ANDROID_APK_URL =
+  "https://github.com/avinpy-255/drisho/releases/latest/download/drisho-android.apk";
+export const DRISHO_WEBSITE_URL = "https://drisho-site.vercel.app";
 
 export interface BeforeInstallPromptEvent extends Event {
   prompt: () => Promise<void>;
@@ -239,6 +243,26 @@ export function InstallAppButton({ variant = "header" }: { variant?: "header" | 
             </button>
           </div>
           <InstallInstructions platform={platform} />
+          <div className="pt-2 border-t border-[var(--border-color)] flex flex-col gap-1.5">
+            <a
+              href={DRISHO_ANDROID_APK_URL}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="min-h-[36px] px-3 rounded-lg border border-[var(--border-color)] bg-[var(--bg-app)] hover:bg-[var(--bg-subtle)] text-[11px] font-mono text-[var(--text-primary)] inline-flex items-center justify-between gap-2"
+            >
+              <span>Download Android APK</span>
+              <Download className="w-3.5 h-3.5 text-[var(--accent)]" />
+            </a>
+            <a
+              href={`${DRISHO_WEBSITE_URL}/#install`}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="min-h-[36px] px-3 rounded-lg border border-[var(--border-color)] bg-[var(--bg-app)] hover:bg-[var(--bg-subtle)] text-[11px] font-mono text-[var(--text-secondary)] inline-flex items-center justify-between gap-2"
+            >
+              <span>iPhone &amp; Desktop Guide</span>
+              <ExternalLink className="w-3.5 h-3.5" />
+            </a>
+          </div>
         </div>
       )}
     </div>
@@ -279,7 +303,7 @@ export function InstallPwaBanner() {
         )}
       </div>
 
-      <div className="flex items-center gap-2 shrink-0">
+      <div className="flex flex-wrap items-center gap-2 shrink-0">
         {deferredPrompt && (
           <button
             type="button"
@@ -293,6 +317,27 @@ export function InstallPwaBanner() {
             <span>Install Now</span>
           </button>
         )}
+        {(platform === "android" || platform === "android-inapp") && (
+          <a
+            href={DRISHO_ANDROID_APK_URL}
+            target="_blank"
+            rel="noopener noreferrer"
+            data-testid="install-banner-apk-link"
+            className="min-h-[44px] px-3.5 rounded-xl border border-[var(--border-color)] bg-[var(--bg-app)] hover:bg-[var(--bg-subtle)] text-xs font-mono font-semibold text-[var(--text-primary)] inline-flex items-center gap-2"
+          >
+            <Smartphone className="w-4 h-4 text-[var(--accent)]" />
+            <span>Download APK</span>
+          </a>
+        )}
+        <a
+          href={`${DRISHO_WEBSITE_URL}/#install`}
+          target="_blank"
+          rel="noopener noreferrer"
+          className="min-h-[44px] px-3 rounded-xl border border-[var(--border-color)] text-xs font-mono text-[var(--text-secondary)] hover:bg-[var(--bg-subtle)] inline-flex items-center gap-1.5"
+        >
+          <ExternalLink className="w-3.5 h-3.5" />
+          <span>Website</span>
+        </a>
         <button
           type="button"
           onClick={() => setDismissed(true)}
