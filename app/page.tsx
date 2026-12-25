@@ -18,6 +18,7 @@ import {
 } from "lucide-react";
 import { DrishoBrandLockup } from "@/components/DrishoLogo";
 import { InstallAppButton, InstallPwaBanner } from "@/components/InstallAppButton";
+import { OnboardingWizard } from "@/components/OnboardingWizard";
 import { QuickGuideModal } from "@/components/QuickGuideModal";
 import { StorageStatusBadge } from "@/components/StorageStatusBadge";
 import { createEmptyDocument } from "@/lib/editor/helpers";
@@ -55,6 +56,7 @@ export default function ScriptListPage() {
   const [renamingId, setRenamingId] = useState<string | null>(null);
   const [renameValue, setRenameValue] = useState("");
   const [guideOpen, setGuideOpen] = useState(false);
+  const [showWizard, setShowWizard] = useState(false);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
 
   const refreshScripts = useCallback(async () => {
@@ -67,10 +69,17 @@ export default function ScriptListPage() {
     let active = true;
     (async () => {
       await loadScriptsFromFolder().catch(() => {});
-      const all = await getAllScriptsLocal(true);
+      const [all, loadedSettings] = await Promise.all([
+        getAllScriptsLocal(true),
+        getSettingsLocal(),
+      ]);
       if (!active) return;
-      setScripts(all.filter((s) => !s.deletedAt));
+      const activeScripts = all.filter((s) => !s.deletedAt);
+      setScripts(activeScripts);
       setTrashScripts(all.filter((s) => Boolean(s.deletedAt)));
+      if (!loadedSettings.wizardCompleted && activeScripts.length === 0) {
+        setShowWizard(true);
+      }
 
       if (typeof navigator !== "undefined" && !navigator.onLine) {
         setSyncStatus("offline");
@@ -309,9 +318,19 @@ export default function ScriptListPage() {
         </div>
       </header>
 
-      <main id="main-content" className="flex-1 max-w-4xl w-full mx-auto px-4 py-6">
+      <main id="main-content" className="flex-1 max-w-4xl w-full mx-auto px-4 py-6 space-y-5">
         <InstallPwaBanner />
-        <div className="flex flex-wrap items-center justify-between gap-3 mb-6">
+        {showWizard && !showTrash && (
+          <OnboardingWizard
+            mode="inline"
+            open={showWizard}
+            onComplete={() => setShowWizard(false)}
+            onClose={() => setShowWizard(false)}
+            onOpenSample={handleOpenSampleScript}
+            onStartNew={handleNewScript}
+          />
+        )}
+        <div className="flex flex-wrap items-center justify-between gap-3">
           <div className="flex items-center gap-2">
             <button
               type="button"

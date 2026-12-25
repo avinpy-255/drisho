@@ -322,4 +322,41 @@ test.describe("DRISHO E2E Flows", () => {
     await expect(page.getByText("EXT. RASTA - DAY")).toBeVisible();
     await expect(page.getByText("SECRET_SCENE_NOTE")).toHaveCount(0);
   });
+
+  test("v3 guided setup wizard, storage badge, settings sections, and ZIP backup work", async ({
+    page,
+    isMobile,
+  }) => {
+    test.skip(isMobile, "Desktop v3 onboarding & ZIP check");
+    await page.goto("/");
+
+    // Storage status badge visible in header
+    await expect(page.getByTestId("storage-status-badge")).toContainText("Saving to:");
+
+    // First-run wizard visible on empty library
+    const wizard = page.getByTestId("onboarding-wizard");
+    await expect(wizard).toBeVisible();
+    await page.getByTestId("wizard-lang-bn").click();
+    await page.getByTestId("wizard-next-btn").click();
+    await expect(wizard).toContainText("Where should your scripts live?");
+    await page.getByTestId("wizard-next-btn").click();
+    await expect(wizard).toContainText("Choose your writing theme");
+    await page.getByTestId("wizard-theme-matte").click();
+    await expect(page.locator("html")).toHaveAttribute("data-theme", "matte");
+    await page.getByTestId("wizard-next-btn").click();
+    await page.getByTestId("wizard-next-btn").click();
+    await page.getByTestId("wizard-open-sample-btn").click();
+    await page.waitForURL(/\/script\/.+/);
+
+    // Settings has Storage, Integrations, AI sections & ZIP download
+    await page.goto("/settings");
+    await expect(page.getByTestId("settings-storage-section")).toBeVisible();
+    await expect(page.getByTestId("settings-integrations-section")).toBeVisible();
+    await expect(page.getByTestId("settings-ai-section")).toBeVisible();
+
+    const zipDownloadPromise = page.waitForEvent("download");
+    await page.getByTestId("download-all-zip").click();
+    const zipDownload = await zipDownloadPromise;
+    expect(zipDownload.suggestedFilename()).toMatch(/\.zip$/);
+  });
 });

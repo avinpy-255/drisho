@@ -15,6 +15,7 @@ import {
   Sparkles,
 } from "lucide-react";
 import { DrishoMark, DrishoWordmark } from "@/components/DrishoLogo";
+import { OnboardingWizard } from "@/components/OnboardingWizard";
 import {
   DRISHO_ANDROID_APK_URL,
   DRISHO_LINUX_APPIMAGE_URL,
@@ -37,10 +38,15 @@ import {
   type FolderState,
   type StorageCapabilityInfo,
 } from "@/lib/storage";
+import { useRouter } from "next/navigation";
+import { createEmptyDocument } from "@/lib/editor/helpers";
+import { createSampleScriptDocument } from "@/lib/editor/sample";
 import {
+  generateUuid,
   getAllScriptsLocal,
   getDictionaryLocal,
   getSettingsLocal,
+  saveScriptLocal,
   saveSettingsLocal,
   syncSettingsRemote,
 } from "@/lib/sync";
@@ -60,8 +66,10 @@ import {
 } from "@/lib/types";
 
 export default function SettingsPage() {
+  const router = useRouter();
   const [settings, setSettings] = useState<AppSettings>(DEFAULT_SETTINGS);
   const [savedNotice, setSavedNotice] = useState(false);
+  const [wizardOpen, setWizardOpen] = useState(false);
   const [folderState, setFolderState] = useState<FolderState>({
     mode: "app",
     status: "app_only",
@@ -323,6 +331,15 @@ export default function SettingsPage() {
             >
               <Download className="w-3.5 h-3.5 text-[var(--accent)]" />
               Download everything (.zip)
+            </button>
+            <button
+              type="button"
+              onClick={() => setWizardOpen(true)}
+              data-testid="open-wizard-btn"
+              className="min-h-[40px] px-3.5 rounded-xl border border-[var(--border-color)] bg-[var(--bg-app)] hover:bg-[var(--bg-subtle)] text-xs font-mono inline-flex items-center gap-1.5"
+            >
+              <Sparkles className="w-3.5 h-3.5 text-[var(--accent)]" />
+              Guided Setup Wizard
             </button>
           </div>
 
@@ -866,6 +883,54 @@ export default function SettingsPage() {
           </div>
         </section>
       </main>
+
+      <OnboardingWizard
+        mode="modal"
+        open={wizardOpen}
+        onClose={() => {
+          setWizardOpen(false);
+          void refreshStorageState();
+        }}
+        onComplete={() => {
+          void refreshStorageState();
+        }}
+        onOpenSample={async () => {
+          const now = new Date().toISOString();
+          const record = {
+            id: generateUuid(),
+            userId: "local",
+            title: "চা-দোকানের সন্ধ্যা (Sample)",
+            content: createSampleScriptDocument(),
+            revision: 1,
+            createdAt: now,
+            updatedAt: now,
+            deletedAt: null,
+            dirty: true,
+            syncTarget: settings.defaultSyncTarget ?? "none",
+          };
+          await saveScriptLocal(record);
+          setWizardOpen(false);
+          router.push(`/script/${record.id}`);
+        }}
+        onStartNew={async () => {
+          const now = new Date().toISOString();
+          const record = {
+            id: generateUuid(),
+            userId: "local",
+            title: "Untitled",
+            content: createEmptyDocument(),
+            revision: 1,
+            createdAt: now,
+            updatedAt: now,
+            deletedAt: null,
+            dirty: true,
+            syncTarget: settings.defaultSyncTarget ?? "none",
+          };
+          await saveScriptLocal(record);
+          setWizardOpen(false);
+          router.push(`/script/${record.id}`);
+        }}
+      />
     </div>
   );
 }
