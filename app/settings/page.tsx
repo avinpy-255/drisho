@@ -27,6 +27,13 @@ import {
 import { triggerSplashReplay } from "@/components/SplashScreen";
 import { formatExportFilename, triggerDownload } from "@/lib/export";
 import {
+  getGoogleAuthStatus,
+  setCustomGoogleClientId,
+  signInGoogle,
+  signOutGoogle,
+  type GoogleAuthStatus,
+} from "@/lib/google";
+import {
   changeFolderLocation,
   checkFolderReachable,
   detectStorageCapabilities,
@@ -83,18 +90,27 @@ export default function SettingsPage() {
   });
   const [scriptCount, setScriptCount] = useState(0);
   const [storageFeedback, setStorageFeedback] = useState<string | null>(null);
+  const [googleStatus, setGoogleStatus] = useState<GoogleAuthStatus>({
+    connected: false,
+    configured: false,
+  });
+  const [googleBusy, setGoogleBusy] = useState(false);
+  const [googleMsg, setGoogleMsg] = useState<string | null>(null);
+  const [customClientId, setCustomClientId] = useState("");
 
   const refreshStorageState = useCallback(async () => {
     const detected = detectStorageCapabilities();
-    const [loaded, state, scripts] = await Promise.all([
+    const [loaded, state, scripts, gStatus] = await Promise.all([
       getSettingsLocal(),
       checkFolderReachable(),
       getAllScriptsLocal(false),
+      getGoogleAuthStatus(),
     ]);
     setCaps(detected);
     setSettings(loaded);
     setFolderState(state);
     setScriptCount(scripts.length);
+    setGoogleStatus(gStatus);
     applyThemeToDom(loaded);
   }, []);
 
@@ -104,12 +120,14 @@ export default function SettingsPage() {
       getSettingsLocal(),
       checkFolderReachable(),
       getAllScriptsLocal(false),
-    ]).then(([loaded, state, scripts]) => {
+      getGoogleAuthStatus(),
+    ]).then(([loaded, state, scripts, gStatus]) => {
       if (!active) return;
       setCaps(detectStorageCapabilities());
       setSettings(loaded);
       setFolderState(state);
       setScriptCount(scripts.length);
+      setGoogleStatus(gStatus);
       applyThemeToDom(loaded);
     });
     return () => {
@@ -193,6 +211,40 @@ export default function SettingsPage() {
     await switchToAppStorage();
     setStorageFeedback("Switched to App storage (files in your previous folder were kept).");
     await refreshStorageState();
+  };
+
+  const handleConnectGoogle = async () => {
+    setGoogleBusy(true);
+    setGoogleMsg(null);
+    try {
+      if (customClientId.trim()) {
+        setCustomGoogleClientId(customClientId.trim());
+      }
+      const session = await signInGoogle({
+        interactive: true,
+        clientId: customClientId.trim() || undefined,
+      });
+      setGoogleMsg(
+        `Connected${session.email ? ` as ${session.email}` : ""} (${session.provider}).`,
+      );
+      await refreshStorageState();
+    } catch (err) {
+      setGoogleMsg(err instanceof Error ? err.message : "Google sign-in failed.");
+    } finally {
+      setGoogleBusy(false);
+    }
+  };
+
+  const handleDisconnectGoogle = async () => {
+    setGoogleBusy(true);
+    setGoogleMsg(null);
+    try {
+      await signOutGoogle();
+      setGoogleMsg("Disconnected Google account and revoked token.");
+      await refreshStorageState();
+    } finally {
+      setGoogleBusy(false);
+    }
   };
 
   const backupOverdue = isBackupOverdue(settings.lastBackupAt, scriptCount);
@@ -382,19 +434,71 @@ export default function SettingsPage() {
           data-testid="settings-integrations-section"
           className="bg-[var(--bg-surface)] border border-[var(--border-color)] rounded-2xl p-5 space-y-3"
         >
-          <h2 className="font-mono font-semibold text-sm uppercase tracking-wider flex items-center gap-2">
-            <Plug className="w-4 h-4 text-[var(--accent)]" />
-            Integrations
-          </h2>
-          <p className="text-xs text-[var(--text-secondary)]">
-            Optional connections. Offline writing works with all integrations disconnected.
-          </p>
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <h2 className="font-mono font-semibold text-sm uppercase tracking-wider flex items-center gap-2">
+                <Plug className="w-4 h-4 text-[var(--accent)]" />
+                Integrations
+              </h2>
+              <p className="text-xs text-[var(--text-secondary)] mt-0.5">
+                Optional connections. Offline writing works with all integrations disconnected.
+              </p>
+            </div>
+            {googleStatus.connected ? (
+              <button
+                type="button"
+                onClick={handleDisconnectGoogle}
+                disabled={googleBusy}
+                data-testid="google-disconnect-btn"
+                className="min-h-[38px] px-3.5 rounded-xl bg-[var(--danger-soft)] text-[var(--danger)] text-xs font-mono font-semibold"
+              >
+                {googleBusy ? "Disconnecting…" : "Disconnect Google"}
+              </button>
+            ) : (
+              <button
+                type="button"
+                onClick={handleConnectGoogle}
+                disabled={googleBusy}
+                data-testid="google-connect-btn"
+                className="min-h-[38px] px-3.5 rounded-xl bg-[var(--accent)] text-[var(--accent-fg)] text-xs font-mono font-semibold"
+              >
+                {googleBusy ? "Connecting…" : "Connect Google"}
+              </button>
+            )}
+          </div>
+
+          {googleStatus.email && (
+            <p className="text-xs font-mono text-[var(--accent)]">
+              Signed in as {googleStatus.email}
+            </p>
+          )}
+          {googleMsg && (
+            <p className="text-xs font-mono text-[var(--text-secondary)]" data-testid="google-auth-msg">
+              {googleMsg}
+            </p>
+          )}
+
+          {!googleStatus.configured && !googleStatus.connected && (
+            <div className="flex flex-col sm:flex-row sm:items-center gap-2">
+              <input
+                type="text"
+                value={customClientId}
+                onChange={(e) => setCustomClientId(e.target.value)}
+                placeholder="Google OAuth Client ID (optional self-hosted override)"
+                aria-label="Google OAuth Client ID"
+                className="flex-1 px-3 py-2 rounded-lg border border-[var(--border-color)] bg-[var(--bg-app)] text-xs font-mono"
+              />
+            </div>
+          )}
+
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <div className="rounded-xl bg-[var(--bg-app)] border border-[var(--border-color)] p-3.5 space-y-1.5">
               <div className="flex items-center justify-between gap-2">
                 <span className="text-xs font-mono font-bold">Google Drive Sync</span>
                 <span className="text-[10px] font-mono px-2 py-0.5 rounded-full bg-[var(--bg-subtle)] text-[var(--text-secondary)]">
-                  {settings.integrations?.driveConnected ? "Connected" : "Not connected"}
+                  {googleStatus.connected || settings.integrations?.driveConnected
+                    ? "Connected"
+                    : "Not connected"}
                 </span>
               </div>
               <p className="text-[11px] text-[var(--text-secondary)]">
@@ -406,7 +510,9 @@ export default function SettingsPage() {
               <div className="flex items-center justify-between gap-2">
                 <span className="text-xs font-mono font-bold">Google Docs (One-way)</span>
                 <span className="text-[10px] font-mono px-2 py-0.5 rounded-full bg-[var(--bg-subtle)] text-[var(--text-secondary)]">
-                  {settings.integrations?.docsConnected ? "Ready" : "Not connected"}
+                  {googleStatus.connected || settings.integrations?.docsConnected
+                    ? "Ready"
+                    : "Not connected"}
                 </span>
               </div>
               <p className="text-[11px] text-[var(--text-secondary)]">

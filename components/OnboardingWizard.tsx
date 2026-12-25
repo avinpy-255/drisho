@@ -13,6 +13,7 @@ import {
   Sparkles,
   X,
 } from "lucide-react";
+import { getGoogleAuthStatus, signInGoogle } from "@/lib/google";
 import {
   checkFolderReachable,
   detectStorageCapabilities,
@@ -65,16 +66,21 @@ export function OnboardingWizard({
     folderLabel: "App storage",
   });
   const [busy, setBusy] = useState(false);
+  const [googleConfigured, setGoogleConfigured] = useState(false);
+  const [googleNotice, setGoogleNotice] = useState<string | null>(null);
 
   useEffect(() => {
     if (!open) return;
     let active = true;
-    Promise.all([getSettingsLocal(), checkFolderReachable()]).then(([loaded, fState]) => {
-      if (!active) return;
-      setCaps(detectStorageCapabilities());
-      setSettings(loaded);
-      setFolderState(fState);
-    });
+    Promise.all([getSettingsLocal(), checkFolderReachable(), getGoogleAuthStatus()]).then(
+      ([loaded, fState, gState]) => {
+        if (!active) return;
+        setCaps(detectStorageCapabilities());
+        setSettings(loaded);
+        setFolderState(fState);
+        setGoogleConfigured(gState.configured);
+      },
+    );
     return () => {
       active = false;
     };
@@ -337,18 +343,57 @@ export function OnboardingWizard({
                 sees files it creates in your visible <code className="font-mono">Drisho</code> folder.
               </p>
             </div>
-            <button
-              type="button"
-              onClick={() => persist({ defaultSyncTarget: "drive" })}
-              className={`min-h-[38px] px-3 rounded-lg text-xs font-mono shrink-0 border ${
-                settings.defaultSyncTarget === "drive"
-                  ? "border-[var(--accent)] bg-[var(--accent-soft)] text-[var(--accent)] font-semibold"
-                  : "border-[var(--border-color)] bg-[var(--bg-surface)]"
-              }`}
-            >
-              {settings.defaultSyncTarget === "drive" ? "Drive Selected" : "Prefer Drive"}
-            </button>
+            <div className="flex items-center gap-2 shrink-0">
+              {googleConfigured && !settings.integrations?.driveConnected && (
+                <button
+                  type="button"
+                  onClick={async () => {
+                    setGoogleNotice(null);
+                    try {
+                      const session = await signInGoogle({ interactive: true });
+                      await persist({
+                        defaultSyncTarget: "drive",
+                        integrations: {
+                          ...settings.integrations,
+                          driveConnected: true,
+                          docsConnected: true,
+                          driveEmail: session.email,
+                        },
+                      });
+                      setGoogleNotice(
+                        `Connected${session.email ? ` as ${session.email}` : ""}`,
+                      );
+                    } catch (err) {
+                      setGoogleNotice(
+                        err instanceof Error ? err.message : "Could not connect Google",
+                      );
+                    }
+                  }}
+                  className="min-h-[38px] px-3 rounded-lg text-xs font-mono bg-[var(--accent)] text-[var(--accent-fg)] font-semibold"
+                >
+                  Connect Drive
+                </button>
+              )}
+              <button
+                type="button"
+                onClick={() => persist({ defaultSyncTarget: "drive" })}
+                className={`min-h-[38px] px-3 rounded-lg text-xs font-mono border ${
+                  settings.defaultSyncTarget === "drive"
+                    ? "border-[var(--accent)] bg-[var(--accent-soft)] text-[var(--accent)] font-semibold"
+                    : "border-[var(--border-color)] bg-[var(--bg-surface)]"
+                }`}
+              >
+                {settings.integrations?.driveConnected
+                  ? "Connected"
+                  : settings.defaultSyncTarget === "drive"
+                    ? "Drive Selected"
+                    : "Prefer Drive"}
+              </button>
+            </div>
           </div>
+          {googleNotice && (
+            <p className="text-xs font-mono text-[var(--accent)]">{googleNotice}</p>
+          )}
 
           <div className="rounded-xl border border-[var(--border-color)] bg-[var(--bg-app)] p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
             <div>
