@@ -15,4 +15,10 @@ contextBridge.exposeInMainWorld("drishoDesktop", {
     migrateFolder: (fromPath, toPath, mode) =>
       ipcRenderer.invoke("drisho:storage:migrateFolder", fromPath, toPath, mode),
   },
+  googleAuth: {
+    signIn: (args) => ipcRenderer.invoke("drisho:google:signIn", args),
+    getToken: (args) => ipcRenderer.invoke("drisho:google:getToken", args),
+    status: () => ipcRenderer.invoke("drisho:google:status"),
+    signOut: () => ipcRenderer.invoke("drisho:google:signOut"),
+  },
 });

@@ -1,8 +1,9 @@
 const path = require("path");
 const fsSync = require("fs");
 const fs = require("fs/promises");
+const http = require("http");
 const crypto = require("crypto");
-const { app, BrowserWindow, Menu, shell, ipcMain, dialog } = require("electron");
+const { app, BrowserWindow, Menu, shell, ipcMain, dialog, safeStorage } = require("electron");
 
 const APP_URL = "https://drisho-app.vercel.app";
 const WEBSITE_URL = "https://drisho-site.vercel.app";
@@ -281,6 +282,259 @@ ipcMain.handle("drisho:storage:migrateFolder", async (_event, fromPath, toPath, 
   }
 
   return { migrated: files.length, verified };
+});
+
+// --- Google OAuth 2.0 PKCE loopback + OS keychain (safeStorage) ---
+
+let cachedGoogleSession = null;
+
+function getGoogleAuthFilePath() {
+  return path.join(app.getPath("userData"), "google-auth.bin");
+}
+
+async function saveEncryptedGoogleAuth(payload) {
+  if (!safeStorage.isEncryptionAvailable()) {
+    return false;
+  }
+  const encrypted = safeStorage.encryptString(JSON.stringify(payload));
+  await fs.writeFile(getGoogleAuthFilePath(), encrypted);
+  return true;
+}
+
+async function loadEncryptedGoogleAuth() {
+  try {
+    if (!safeStorage.isEncryptionAvailable()) return null;
+    const raw = await fs.readFile(getGoogleAuthFilePath());
+    const decrypted = safeStorage.decryptString(raw);
+    return JSON.parse(decrypted);
+  } catch {
+    return null;
+  }
+}
+
+async function fetchUserEmail(accessToken) {
+  try {
+    const res = await fetch("https://www.googleapis.com/oauth2/v3/userinfo", {
+      headers: { Authorization: `Bearer ${accessToken}` },
+    });
+    if (!res.ok) return undefined;
+    const data = await res.json();
+    return data.email;
+  } catch {
+    return undefined;
+  }
+}
+
+ipcMain.handle("drisho:google:signIn", async (_event, { clientId, scopes }) => {
+  if (!clientId) {
+    return { ok: false, error: "Missing Google Desktop Client ID" };
+  }
+
+  const verifier = crypto.randomBytes(32).toString("base64url");
+  const challenge = crypto.createHash("sha256").update(verifier).digest("base64url");
+  const state = crypto.randomBytes(16).toString("hex");
+
+  return new Promise((resolve) => {
+    let settled = false;
+    const server = http.createServer(async (req, res) => {
+      try {
+        const reqUrl = new URL(req.url || "/", "http://127.0.0.1");
+        if (reqUrl.pathname !== "/oauth/callback") {
+          res.writeHead(404);
+          res.end("Not found");
+          return;
+        }
+
+        const err = reqUrl.searchParams.get("error");
+        const code = reqUrl.searchParams.get("code");
+        const retState = reqUrl.searchParams.get("state");
+
+        if (err || !code || retState !== state) {
+          res.writeHead(400, { "Content-Type": "text/html; charset=utf-8" });
+          res.end("<h3>DRISHO sign-in cancelled or invalid state. You can close this window.</h3>");
+          if (!settled) {
+            settled = true;
+            server.close();
+            resolve({ ok: false, error: err || "Authorization failed" });
+          }
+          return;
+        }
+
+        const address = server.address();
+        const redirectUri = `http://127.0.0.1:${address.port}/oauth/callback`;
+        const tokenRes = await fetch("https://oauth2.googleapis.com/token", {
+          method: "POST",
+          headers: { "Content-Type": "application/x-www-form-urlencoded" },
+          body: new URLSearchParams({
+            client_id: clientId,
+            code,
+            code_verifier: verifier,
+            grant_type: "authorization_code",
+            redirect_uri: redirectUri,
+          }),
+        });
+
+        const tokenJson = await tokenRes.json();
+        if (!tokenRes.ok || !tokenJson.access_token) {
+          res.writeHead(400, { "Content-Type": "text/html; charset=utf-8" });
+          res.end("<h3>Token exchange failed. You can close this window.</h3>");
+          if (!settled) {
+            settled = true;
+            server.close();
+            resolve({ ok: false, error: tokenJson.error_description || "Token exchange failed" });
+          }
+          return;
+        }
+
+        const email = await fetchUserEmail(tokenJson.access_token);
+        const expiresAt = Date.now() + (tokenJson.expires_in || 3599) * 1000;
+        cachedGoogleSession = {
+          accessToken: tokenJson.access_token,
+          expiresAt,
+          refreshToken: tokenJson.refresh_token,
+          email,
+        };
+
+        if (tokenJson.refresh_token) {
+          await saveEncryptedGoogleAuth({
+            refreshToken: tokenJson.refresh_token,
+            email,
+          });
+        }
+
+        res.writeHead(200, { "Content-Type": "text/html; charset=utf-8" });
+        res.end(
+          "<html><body style='font-family:sans-serif;background:#1e1f29;color:#f8f8f2;display:flex;align-items:center;justify-content:center;height:100vh'><div><h2>Connected to DRISHO</h2><p>You can close this browser tab and return to DRISHO.</p></div></body></html>",
+        );
+
+        if (!settled) {
+          settled = true;
+          server.close();
+          resolve({
+            ok: true,
+            accessToken: tokenJson.access_token,
+            expiresAt,
+            email,
+          });
+        }
+      } catch (e) {
+        res.writeHead(500);
+        res.end("Internal error");
+        if (!settled) {
+          settled = true;
+          server.close();
+          resolve({ ok: false, error: String(e) });
+        }
+      }
+    });
+
+    const timeout = setTimeout(() => {
+      if (!settled) {
+        settled = true;
+        server.close();
+        resolve({ ok: false, error: "Google sign-in timed out" });
+      }
+    }, 5 * 60 * 1000);
+
+    server.on("close", () => clearTimeout(timeout));
+
+    server.listen(0, "127.0.0.1", () => {
+      const address = server.address();
+      const redirectUri = `http://127.0.0.1:${address.port}/oauth/callback`;
+      const authUrl = new URL("https://accounts.google.com/o/oauth2/v2/auth");
+      authUrl.searchParams.set("client_id", clientId);
+      authUrl.searchParams.set("redirect_uri", redirectUri);
+      authUrl.searchParams.set("response_type", "code");
+      authUrl.searchParams.set("scope", (scopes || []).join(" "));
+      authUrl.searchParams.set("code_challenge", challenge);
+      authUrl.searchParams.set("code_challenge_method", "S256");
+      authUrl.searchParams.set("state", state);
+      authUrl.searchParams.set("access_type", "offline");
+      authUrl.searchParams.set("prompt", "consent");
+      void shell.openExternal(authUrl.toString());
+    });
+  });
+});
+
+ipcMain.handle("drisho:google:getToken", async (_event, { clientId }) => {
+  if (cachedGoogleSession && cachedGoogleSession.expiresAt - 60_000 > Date.now()) {
+    return {
+      ok: true,
+      accessToken: cachedGoogleSession.accessToken,
+      expiresAt: cachedGoogleSession.expiresAt,
+      email: cachedGoogleSession.email,
+    };
+  }
+
+  const stored = await loadEncryptedGoogleAuth();
+  const refreshToken = cachedGoogleSession?.refreshToken || stored?.refreshToken;
+  if (!refreshToken || !clientId) {
+    return { ok: false, error: "Not signed in" };
+  }
+
+  try {
+    const tokenRes = await fetch("https://oauth2.googleapis.com/token", {
+      method: "POST",
+      headers: { "Content-Type": "application/x-www-form-urlencoded" },
+      body: new URLSearchParams({
+        client_id: clientId,
+        refresh_token: refreshToken,
+        grant_type: "refresh_token",
+      }),
+    });
+    const tokenJson = await tokenRes.json();
+    if (!tokenRes.ok || !tokenJson.access_token) {
+      return { ok: false, error: tokenJson.error_description || "Token refresh failed" };
+    }
+
+    const email = stored?.email || (await fetchUserEmail(tokenJson.access_token));
+    const expiresAt = Date.now() + (tokenJson.expires_in || 3599) * 1000;
+    cachedGoogleSession = {
+      accessToken: tokenJson.access_token,
+      expiresAt,
+      refreshToken,
+      email,
+    };
+    return {
+      ok: true,
+      accessToken: tokenJson.access_token,
+      expiresAt,
+      email,
+    };
+  } catch (e) {
+    return { ok: false, error: String(e) };
+  }
+});
+
+ipcMain.handle("drisho:google:status", async () => {
+  if (cachedGoogleSession) {
+    return { connected: true, email: cachedGoogleSession.email };
+  }
+  const stored = await loadEncryptedGoogleAuth();
+  if (stored?.refreshToken) {
+    return { connected: true, email: stored.email };
+  }
+  return { connected: false };
+});
+
+ipcMain.handle("drisho:google:signOut", async () => {
+  const stored = await loadEncryptedGoogleAuth();
+  const tokenToRevoke =
+    stored?.refreshToken ||
+    cachedGoogleSession?.refreshToken ||
+    cachedGoogleSession?.accessToken;
+
+  cachedGoogleSession = null;
+  await fs.unlink(getGoogleAuthFilePath()).catch(() => {});
+
+  if (tokenToRevoke) {
+    await fetch(
+      `https://oauth2.googleapis.com/revoke?token=${encodeURIComponent(tokenToRevoke)}`,
+      { method: "POST" },
+    ).catch(() => {});
+  }
+
+  return { ok: true };
 });
 
 app.whenReady().then(() => {
