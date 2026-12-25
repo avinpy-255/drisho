@@ -80,6 +80,7 @@ import {
   type ScriptDocument,
   type ScriptRecord,
   type SyncStatus,
+  type SyncTarget,
   type TypingLanguage,
   type VersionRecord,
 } from "@/lib/types";
@@ -91,6 +92,7 @@ import { PrintView } from "./PrintView";
 import { QuickGuideModal } from "./QuickGuideModal";
 import { SceneNavigator } from "./SceneNavigator";
 import { ScriptStatsModal } from "./ScriptStatsModal";
+import { StorageStatusBadge } from "./StorageStatusBadge";
 import { SuggestionStrip } from "./SuggestionStrip";
 import { VersionsDialog } from "./VersionsDialog";
 
@@ -116,7 +118,9 @@ export function ScreenplayEditor({ scriptId }: ScreenplayEditorProps) {
   const [language, setLanguage] = useState<TypingLanguage>("en");
   const [suggestion, setSuggestion] = useState<SuggestionState>(EMPTY_SUGGESTION);
   const [syncStatus, setSyncStatus] = useState<SyncStatus>("saved_local");
+  const [syncTarget, setSyncTarget] = useState<SyncTarget | undefined>(undefined);
   const [conflictCopyId, setConflictCopyId] = useState<string | null>(null);
+  const [sidecarStale, setSidecarStale] = useState(false);
   const [currentDoc, setCurrentDoc] = useState<ScriptDocument>(() => createEmptyDocument());
   const [hasSelection, setHasSelection] = useState(false);
 
@@ -407,6 +411,8 @@ export function ScreenplayEditor({ scriptId }: ScreenplayEditorProps) {
       sceneMetaRef.current = loadedScript.content.sceneMeta ?? {};
       setTitle(loadedScript.title);
       setCurrentDoc(loadedScript.content);
+      setSyncTarget(loadedScript.syncTarget);
+      setSidecarStale(Boolean(loadedScript.sidecarStale));
       setSyncStatus(
         typeof navigator !== "undefined" && !navigator.onLine
           ? "offline"
@@ -714,13 +720,22 @@ export function ScreenplayEditor({ scriptId }: ScreenplayEditorProps) {
               <ArrowLeft className="w-4 h-4" />
               <DrishoMark size={20} interactive />
             </Link>
-            <input
-              type="text"
-              value={title}
-              onChange={(e) => handleTitleChange(e.target.value)}
-              aria-label="Script title"
-              className="font-semibold text-base bg-transparent outline-none truncate min-w-0 flex-1 px-1.5 py-1 rounded hover:bg-[var(--bg-subtle)] focus:bg-[var(--bg-app)]"
-            />
+            <div className="min-w-0 flex-1">
+              <input
+                type="text"
+                value={title}
+                onChange={(e) => handleTitleChange(e.target.value)}
+                aria-label="Script title"
+                className="w-full font-semibold text-base bg-transparent outline-none truncate px-1.5 py-0.5 rounded hover:bg-[var(--bg-subtle)] focus:bg-[var(--bg-app)]"
+              />
+              <div className="hidden sm:block px-1.5">
+                <StorageStatusBadge
+                  syncStatus={syncStatus}
+                  syncTarget={syncTarget}
+                  compact
+                />
+              </div>
+            </div>
           </div>
 
           <div className="flex items-center gap-1 shrink-0">
@@ -1096,6 +1111,25 @@ export function ScreenplayEditor({ scriptId }: ScreenplayEditorProps) {
           <Link href={`/script/${conflictCopyId}`} className="font-semibold underline shrink-0">
             Open Conflict Copy
           </Link>
+        </div>
+      )}
+
+      {/* Stale sidecar banner after external .fountain edit */}
+      {sidecarStale && !focusMode && (
+        <div
+          data-testid="sidecar-stale-banner"
+          className="bg-[var(--warning-soft)] border-b border-[var(--warning)]/35 text-[var(--warning)] px-4 py-2 text-xs font-mono flex items-center justify-between gap-2 no-print"
+        >
+          <span>
+            Opened from updated .fountain file: metadata for lines edited outside DRISHO may be out of date.
+          </span>
+          <button
+            type="button"
+            onClick={() => setSidecarStale(false)}
+            className="font-semibold underline shrink-0"
+          >
+            Dismiss
+          </button>
         </div>
       )}
 

@@ -19,13 +19,16 @@ import {
 import { DrishoBrandLockup } from "@/components/DrishoLogo";
 import { InstallAppButton, InstallPwaBanner } from "@/components/InstallAppButton";
 import { QuickGuideModal } from "@/components/QuickGuideModal";
+import { StorageStatusBadge } from "@/components/StorageStatusBadge";
 import { createEmptyDocument } from "@/lib/editor/helpers";
 import { createSampleScriptDocument } from "@/lib/editor/sample";
 import { parseFountain } from "@/lib/export";
+import { deleteScriptFromFolder, loadScriptsFromFolder } from "@/lib/storage";
 import {
   deleteScriptPermanentlyLocal,
   generateUuid,
   getAllScriptsLocal,
+  getSettingsLocal,
   getSupabaseBrowserClient,
   isSupabaseConfigured,
   saveScriptLocal,
@@ -63,6 +66,7 @@ export default function ScriptListPage() {
   useEffect(() => {
     let active = true;
     (async () => {
+      await loadScriptsFromFolder().catch(() => {});
       const all = await getAllScriptsLocal(true);
       if (!active) return;
       setScripts(all.filter((s) => !s.deletedAt));
@@ -98,6 +102,7 @@ export default function ScriptListPage() {
   }, []);
 
   const handleNewScript = async () => {
+    const settings = await getSettingsLocal();
     const now = new Date().toISOString();
     const record: ScriptRecord = {
       id: generateUuid(),
@@ -109,12 +114,14 @@ export default function ScriptListPage() {
       updatedAt: now,
       deletedAt: null,
       dirty: true,
+      syncTarget: settings.defaultSyncTarget ?? "none",
     };
     await saveScriptLocal(record);
     router.push(`/script/${record.id}`);
   };
 
   const handleOpenSampleScript = async () => {
+    const settings = await getSettingsLocal();
     const now = new Date().toISOString();
     const record: ScriptRecord = {
       id: generateUuid(),
@@ -126,6 +133,7 @@ export default function ScriptListPage() {
       updatedAt: now,
       deletedAt: null,
       dirty: true,
+      syncTarget: settings.defaultSyncTarget ?? "none",
     };
     await saveScriptLocal(record);
     router.push(`/script/${record.id}`);
@@ -172,8 +180,9 @@ export default function ScriptListPage() {
     await refreshScripts();
   };
 
-  const handlePermanentDelete = async (id: string) => {
-    await deleteScriptPermanentlyLocal(id);
+  const handlePermanentDelete = async (script: ScriptRecord) => {
+    await deleteScriptPermanentlyLocal(script.id);
+    await deleteScriptFromFolder(script);
     await refreshScripts();
   };
 
@@ -250,10 +259,15 @@ export default function ScriptListPage() {
                 <DrishoBrandLockup wordmarkWidth={136} subtitle="দৃশ্য" />
               </Link>
             </h1>
-            <p className="mt-1 text-[11px] font-mono text-[var(--text-secondary)] flex items-center gap-2">
-              <span>{STATUS_BADGE[syncStatus]}</span>
-              {userEmail ? <span className="truncate">· {userEmail}</span> : null}
-            </p>
+            <div className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1">
+              <StorageStatusBadge syncStatus={syncStatus} showBackupReminder />
+              {userEmail ? (
+                <span className="text-[11px] font-mono text-[var(--text-secondary)] truncate">
+                  · {userEmail}
+                </span>
+              ) : null}
+              <span className="sr-only">{STATUS_BADGE[syncStatus]}</span>
+            </div>
           </div>
 
           <nav aria-label="Primary" className="flex items-center gap-1.5 shrink-0 font-mono">
@@ -425,7 +439,7 @@ export default function ScriptListPage() {
                       </button>
                       <button
                         type="button"
-                        onClick={() => handlePermanentDelete(s.id)}
+                        onClick={() => handlePermanentDelete(s)}
                         className="min-h-[44px] px-3 rounded-lg bg-[var(--danger-soft)] text-[var(--danger)] text-xs font-mono font-medium"
                       >
                         Delete Forever

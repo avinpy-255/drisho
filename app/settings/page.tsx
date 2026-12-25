@@ -1,8 +1,19 @@
 "use client";
 
-import React, { useEffect, useState } from "react";
+import React, { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
-import { ArrowLeft, Check, Clock, Download, Sparkles } from "lucide-react";
+import {
+  ArrowLeft,
+  Bot,
+  Check,
+  Clock,
+  Download,
+  FolderOpen,
+  FolderSync,
+  HardDrive,
+  Plug,
+  Sparkles,
+} from "lucide-react";
 import { DrishoMark, DrishoWordmark } from "@/components/DrishoLogo";
 import {
   DRISHO_ANDROID_APK_URL,
@@ -14,6 +25,18 @@ import {
 } from "@/components/InstallAppButton";
 import { triggerSplashReplay } from "@/components/SplashScreen";
 import { formatExportFilename, triggerDownload } from "@/lib/export";
+import {
+  changeFolderLocation,
+  checkFolderReachable,
+  detectStorageCapabilities,
+  exportEverythingAsZip,
+  isBackupOverdue,
+  pickAndConnectFolder,
+  reconnectFolder,
+  switchToAppStorage,
+  type FolderState,
+  type StorageCapabilityInfo,
+} from "@/lib/storage";
 import {
   getAllScriptsLocal,
   getDictionaryLocal,
@@ -31,6 +54,7 @@ import {
   type AppSettings,
   type ElementType,
   type PaperSize,
+  type SyncTarget,
   type ThemeMode,
   type TypingLanguage,
 } from "@/lib/types";
@@ -38,12 +62,51 @@ import {
 export default function SettingsPage() {
   const [settings, setSettings] = useState<AppSettings>(DEFAULT_SETTINGS);
   const [savedNotice, setSavedNotice] = useState(false);
+  const [folderState, setFolderState] = useState<FolderState>({
+    mode: "app",
+    status: "app_only",
+    folderLabel: "App storage",
+  });
+  const [caps, setCaps] = useState<StorageCapabilityInfo>({
+    capability: "app-only",
+    supportsFolderPicker: false,
+    isMobileBrowser: false,
+    browserLabel: "Browser",
+  });
+  const [scriptCount, setScriptCount] = useState(0);
+  const [storageFeedback, setStorageFeedback] = useState<string | null>(null);
+
+  const refreshStorageState = useCallback(async () => {
+    const detected = detectStorageCapabilities();
+    const [loaded, state, scripts] = await Promise.all([
+      getSettingsLocal(),
+      checkFolderReachable(),
+      getAllScriptsLocal(false),
+    ]);
+    setCaps(detected);
+    setSettings(loaded);
+    setFolderState(state);
+    setScriptCount(scripts.length);
+    applyThemeToDom(loaded);
+  }, []);
 
   useEffect(() => {
-    getSettingsLocal().then((loaded) => {
+    let active = true;
+    Promise.all([
+      getSettingsLocal(),
+      checkFolderReachable(),
+      getAllScriptsLocal(false),
+    ]).then(([loaded, state, scripts]) => {
+      if (!active) return;
+      setCaps(detectStorageCapabilities());
       setSettings(loaded);
+      setFolderState(state);
+      setScriptCount(scripts.length);
       applyThemeToDom(loaded);
     });
+    return () => {
+      active = false;
+    };
   }, []);
 
   const updateSettings = async (next: AppSettings) => {
@@ -79,6 +142,52 @@ export default function SettingsPage() {
     );
   };
 
+  const handleDownloadAllZip = async () => {
+    const res = await exportEverythingAsZip();
+    setStorageFeedback(`Downloaded ${res.filename} (${res.fileCount} files).`);
+    await refreshStorageState();
+  };
+
+  const handlePickFolder = async () => {
+    setStorageFeedback(null);
+    const res = await pickAndConnectFolder();
+    if (res.ok) {
+      setStorageFeedback(
+        `Connected folder "${res.state.folderLabel}"${res.imported ? ` (imported ${res.imported} scripts)` : ""}.`,
+      );
+      await refreshStorageState();
+    }
+  };
+
+  const handleReconnectFolder = async () => {
+    setStorageFeedback(null);
+    const res = await reconnectFolder();
+    if (res.ok) {
+      setStorageFeedback(`Reconnected folder "${res.state.folderLabel}".`);
+      await refreshStorageState();
+    }
+  };
+
+  const handleChangeLocation = async (mode: "copy" | "move") => {
+    setStorageFeedback(null);
+    const res = await changeFolderLocation(mode);
+    if (res.ok) {
+      setStorageFeedback(
+        `${mode === "move" ? "Moved" : "Copied"} & verified ${res.verifiedCount} files to "${res.state.folderLabel}".`,
+      );
+      await refreshStorageState();
+    } else if (res.error) {
+      setStorageFeedback(res.error);
+    }
+  };
+
+  const handleUseAppStorage = async () => {
+    await switchToAppStorage();
+    setStorageFeedback("Switched to App storage (files in your previous folder were kept).");
+    await refreshStorageState();
+  };
+
+  const backupOverdue = isBackupOverdue(settings.lastBackupAt, scriptCount);
   const effectiveTheme = resolveEffectiveTheme(settings);
 
   return (
@@ -103,6 +212,231 @@ export default function SettingsPage() {
       </header>
 
       <main id="main-content" className="flex-1 max-w-2xl w-full mx-auto px-4 py-6 space-y-6">
+        {/* Section 1: Storage (v3) */}
+        <section
+          data-testid="settings-storage-section"
+          className="bg-[var(--bg-surface)] border border-[var(--border-color)] rounded-2xl p-5 space-y-4"
+        >
+          <div className="flex items-center justify-between gap-2">
+            <div>
+              <h2 className="font-mono font-semibold text-sm uppercase tracking-wider flex items-center gap-2">
+                <HardDrive className="w-4 h-4 text-[var(--accent)]" />
+                Storage
+              </h2>
+              <p className="text-xs text-[var(--text-secondary)] mt-0.5">
+                Scripts save as plain <code className="font-mono">.fountain</code> text files with{" "}
+                <code className="font-mono">.drisho.json</code> sidecars and snapshots.
+              </p>
+            </div>
+            <span className="text-[11px] font-mono px-2.5 py-1 rounded-full bg-[var(--bg-app)] border border-[var(--border-color)]">
+              {caps.browserLabel}
+            </span>
+          </div>
+
+          <div className="rounded-xl bg-[var(--bg-app)] border border-[var(--border-color)] p-3.5 space-y-2">
+            <div className="flex flex-wrap items-center justify-between gap-2 text-xs font-mono">
+              <span className="text-[var(--text-secondary)]">Current location:</span>
+              <span className="font-semibold text-[var(--text-primary)]" data-testid="storage-location-label">
+                {folderState.mode === "folder" ? folderState.folderLabel : "App storage (IndexedDB)"}
+              </span>
+            </div>
+            {folderState.folderPath && (
+              <p className="text-[11px] font-mono text-[var(--text-secondary)] break-all">
+                {folderState.folderPath}
+              </p>
+            )}
+            <div className="flex flex-wrap items-center justify-between gap-2 text-xs font-mono">
+              <span className="text-[var(--text-secondary)]">Last ZIP backup:</span>
+              <span className={backupOverdue ? "text-[var(--warning)] font-semibold" : ""}>
+                {settings.lastBackupAt
+                  ? new Date(settings.lastBackupAt).toLocaleDateString()
+                  : "Never"}
+                {backupOverdue ? " (7+ days reminder)" : ""}
+              </span>
+            </div>
+          </div>
+
+          {!caps.supportsFolderPicker && (
+            <p className="text-xs text-[var(--text-secondary)] bg-[var(--bg-app)] border border-[var(--border-color)] rounded-xl p-3">
+              {caps.browserLabel} does not support direct folder picking. Your scripts stay safely in
+              app storage, and you can download a full ZIP archive anytime or use cloud sync.
+            </p>
+          )}
+
+          <div className="flex flex-wrap items-center gap-2">
+            {caps.supportsFolderPicker && (
+              <button
+                type="button"
+                onClick={handlePickFolder}
+                data-testid="pick-folder-btn"
+                className="min-h-[40px] px-3.5 rounded-xl bg-[var(--accent)] text-[var(--accent-fg)] text-xs font-mono font-semibold inline-flex items-center gap-1.5"
+              >
+                <FolderOpen className="w-3.5 h-3.5" />
+                {folderState.mode === "folder" ? "Switch folder…" : "Pick folder…"}
+              </button>
+            )}
+
+            {folderState.mode === "folder" &&
+              (folderState.status === "needs_reconnect" || folderState.status === "unreachable") && (
+                <button
+                  type="button"
+                  onClick={handleReconnectFolder}
+                  data-testid="settings-reconnect-folder-btn"
+                  className="min-h-[40px] px-3.5 rounded-xl bg-[var(--warning-soft)] text-[var(--warning)] text-xs font-mono font-semibold inline-flex items-center gap-1.5"
+                >
+                  <FolderSync className="w-3.5 h-3.5" />
+                  Reconnect folder
+                </button>
+              )}
+
+            {caps.supportsFolderPicker && folderState.mode === "folder" && (
+              <>
+                <button
+                  type="button"
+                  onClick={() => handleChangeLocation("move")}
+                  className="min-h-[40px] px-3 rounded-xl border border-[var(--border-color)] bg-[var(--bg-app)] hover:bg-[var(--bg-subtle)] text-xs font-mono"
+                >
+                  Move files to new folder…
+                </button>
+                <button
+                  type="button"
+                  onClick={() => handleChangeLocation("copy")}
+                  className="min-h-[40px] px-3 rounded-xl border border-[var(--border-color)] bg-[var(--bg-app)] hover:bg-[var(--bg-subtle)] text-xs font-mono"
+                >
+                  Copy files to new folder…
+                </button>
+                <button
+                  type="button"
+                  onClick={handleUseAppStorage}
+                  className="min-h-[40px] px-3 rounded-xl border border-[var(--border-color)] bg-[var(--bg-app)] hover:bg-[var(--bg-subtle)] text-xs font-mono text-[var(--text-secondary)]"
+                >
+                  Use App storage
+                </button>
+              </>
+            )}
+
+            <button
+              type="button"
+              onClick={handleDownloadAllZip}
+              data-testid="download-all-zip"
+              className="min-h-[40px] px-3.5 rounded-xl border border-[var(--border-color)] bg-[var(--bg-app)] hover:bg-[var(--bg-subtle)] text-xs font-mono font-semibold inline-flex items-center gap-1.5"
+            >
+              <Download className="w-3.5 h-3.5 text-[var(--accent)]" />
+              Download everything (.zip)
+            </button>
+          </div>
+
+          {storageFeedback && (
+            <p className="text-xs font-mono text-[var(--accent)]" data-testid="storage-feedback">
+              {storageFeedback}
+            </p>
+          )}
+
+          <div className="flex items-center justify-between gap-4 pt-2 border-t border-[var(--border-color)]">
+            <div>
+              <label htmlFor="default-sync-target" className="text-sm block">
+                Default cloud sync target
+              </label>
+              <span className="text-xs text-[var(--text-secondary)]">
+                Each script uses at most one cloud target to prevent duplicate conflicts.
+              </span>
+            </div>
+            <select
+              id="default-sync-target"
+              data-testid="default-sync-target-select"
+              value={settings.defaultSyncTarget ?? "none"}
+              onChange={(e) =>
+                updateSettings({
+                  ...settings,
+                  defaultSyncTarget: e.target.value as SyncTarget,
+                })
+              }
+              className="px-3 py-2 rounded-lg border border-[var(--border-color)] bg-[var(--bg-app)] text-sm font-mono shrink-0"
+            >
+              <option value="none">None (Device only)</option>
+              <option value="drive">Google Drive (Recommended)</option>
+              <option value="supabase">Supabase (Self-hosted)</option>
+            </select>
+          </div>
+        </section>
+
+        {/* Section 2: Integrations (v3) */}
+        <section
+          data-testid="settings-integrations-section"
+          className="bg-[var(--bg-surface)] border border-[var(--border-color)] rounded-2xl p-5 space-y-3"
+        >
+          <h2 className="font-mono font-semibold text-sm uppercase tracking-wider flex items-center gap-2">
+            <Plug className="w-4 h-4 text-[var(--accent)]" />
+            Integrations
+          </h2>
+          <p className="text-xs text-[var(--text-secondary)]">
+            Optional connections. Offline writing works with all integrations disconnected.
+          </p>
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <div className="rounded-xl bg-[var(--bg-app)] border border-[var(--border-color)] p-3.5 space-y-1.5">
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-xs font-mono font-bold">Google Drive Sync</span>
+                <span className="text-[10px] font-mono px-2 py-0.5 rounded-full bg-[var(--bg-subtle)] text-[var(--text-secondary)]">
+                  {settings.integrations?.driveConnected ? "Connected" : "Not connected"}
+                </span>
+              </div>
+              <p className="text-[11px] text-[var(--text-secondary)]">
+                Keeps a visible <code className="font-mono">Drisho</code> folder in sync using{" "}
+                <code className="font-mono">drive.file</code> scope.
+              </p>
+            </div>
+            <div className="rounded-xl bg-[var(--bg-app)] border border-[var(--border-color)] p-3.5 space-y-1.5">
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-xs font-mono font-bold">Google Docs (One-way)</span>
+                <span className="text-[10px] font-mono px-2 py-0.5 rounded-full bg-[var(--bg-subtle)] text-[var(--text-secondary)]">
+                  {settings.integrations?.docsConnected ? "Ready" : "Not connected"}
+                </span>
+              </div>
+              <p className="text-[11px] text-[var(--text-secondary)]">
+                Send a formatted script to <code className="font-mono">Drisho/Docs</code> with one tap.
+              </p>
+            </div>
+          </div>
+        </section>
+
+        {/* Section 3: AI (v3) */}
+        <section
+          data-testid="settings-ai-section"
+          className="bg-[var(--bg-surface)] border border-[var(--border-color)] rounded-2xl p-5 space-y-3"
+        >
+          <div className="flex items-center justify-between gap-4">
+            <div>
+              <h2 className="font-mono font-semibold text-sm uppercase tracking-wider flex items-center gap-2">
+                <Bot className="w-4 h-4 text-[var(--accent)]" />
+                AI Assistant (BYOK)
+              </h2>
+              <p className="text-xs text-[var(--text-secondary)] mt-0.5">
+                Optional, private, bring-your-own-key assistance. Off by default.
+              </p>
+            </div>
+            <input
+              type="checkbox"
+              aria-label="Enable AI assistant"
+              data-testid="ai-enabled-toggle"
+              checked={Boolean(settings.ai?.enabled)}
+              onChange={(e) =>
+                updateSettings({
+                  ...settings,
+                  ai: {
+                    ...settings.ai,
+                    enabled: e.target.checked,
+                  },
+                })
+              }
+              className="w-5 h-5 accent-[var(--accent)] shrink-0"
+            />
+          </div>
+          <p className="text-[11px] text-[var(--text-secondary)] bg-[var(--bg-app)] border border-[var(--border-color)] rounded-xl p-3">
+            Your API key stays on this device only and is never written into your scripts folder,
+            sidecars, Google Drive, or Supabase.
+          </p>
+        </section>
+
         <section className="bg-[var(--bg-surface)] border border-[var(--border-color)] rounded-2xl p-5 space-y-5">
           <div className="flex items-center justify-between gap-2">
             <div>
