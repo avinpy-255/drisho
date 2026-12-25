@@ -57,7 +57,10 @@ import {
   formatExportFilename,
   triggerDownload,
 } from "@/lib/export";
-import { syncAllWithDriveWithRetry } from "@/lib/google";
+import {
+  flushGoogleDocsQueue,
+  syncAllWithDriveWithRetry,
+} from "@/lib/google";
 import {
   createVersionSnapshot,
   getDictionaryLocal,
@@ -93,6 +96,7 @@ import { PrintView } from "./PrintView";
 import { QuickGuideModal } from "./QuickGuideModal";
 import { SceneNavigator } from "./SceneNavigator";
 import { ScriptStatsModal } from "./ScriptStatsModal";
+import { SendToDocsModal } from "./SendToDocsModal";
 import { StorageStatusBadge } from "./StorageStatusBadge";
 import { SuggestionStrip } from "./SuggestionStrip";
 import { VersionsDialog } from "./VersionsDialog";
@@ -122,6 +126,7 @@ export function ScreenplayEditor({ scriptId }: ScreenplayEditorProps) {
   const [syncTarget, setSyncTarget] = useState<SyncTarget | undefined>(undefined);
   const [conflictCopyId, setConflictCopyId] = useState<string | null>(null);
   const [sidecarStale, setSidecarStale] = useState(false);
+  const [loadedScriptState, setLoadedScriptState] = useState<ScriptRecord | null>(null);
   const [currentDoc, setCurrentDoc] = useState<ScriptDocument>(() => createEmptyDocument());
   const [hasSelection, setHasSelection] = useState(false);
 
@@ -134,6 +139,7 @@ export function ScreenplayEditor({ scriptId }: ScreenplayEditorProps) {
   const [statsOpen, setStatsOpen] = useState(false);
   const [findOpen, setFindOpen] = useState(false);
   const [exportOpen, setExportOpen] = useState(false);
+  const [sendDocsOpen, setSendDocsOpen] = useState(false);
   const [versionsOpen, setVersionsOpen] = useState(false);
   const [guideOpen, setGuideOpen] = useState(false);
   const [mobileToolsOpen, setMobileToolsOpen] = useState(false);
@@ -467,6 +473,7 @@ export function ScreenplayEditor({ scriptId }: ScreenplayEditorProps) {
       }
 
       scriptRef.current = loadedScript;
+      setLoadedScriptState(loadedScript);
       titleRef.current = loadedScript.title;
       sceneMetaRef.current = loadedScript.content.sceneMeta ?? {};
       setTitle(loadedScript.title);
@@ -513,6 +520,7 @@ export function ScreenplayEditor({ scriptId }: ScreenplayEditorProps) {
     };
     const handleOffline = () => setSyncStatus("offline");
     const handleOnline = () => {
+      void flushGoogleDocsQueue().catch(() => {});
       if (scriptRef.current) {
         void runCloudSync(scriptRef.current);
       }
@@ -973,8 +981,19 @@ export function ScreenplayEditor({ scriptId }: ScreenplayEditorProps) {
               {exportOpen && (
                 <div
                   data-testid="export-menu"
-                  className="absolute right-0 mt-1.5 w-48 rounded-xl bg-[var(--bg-surface)] border border-[var(--border-color)] shadow-xl py-1.5 z-50"
+                  className="absolute right-0 mt-1.5 w-52 rounded-xl bg-[var(--bg-surface)] border border-[var(--border-color)] shadow-xl py-1.5 z-50"
                 >
+                  <button
+                    type="button"
+                    data-testid="export-send-to-docs"
+                    onClick={() => {
+                      setExportOpen(false);
+                      setSendDocsOpen(true);
+                    }}
+                    className="w-full text-left px-4 py-2.5 text-sm font-medium text-[var(--accent)] hover:bg-[var(--bg-subtle)]"
+                  >
+                    Send to Google Docs…
+                  </button>
                   <button
                     type="button"
                     onClick={() => {
@@ -1363,6 +1382,25 @@ export function ScreenplayEditor({ scriptId }: ScreenplayEditorProps) {
       />
 
       <QuickGuideModal open={guideOpen} onClose={() => setGuideOpen(false)} />
+
+      <SendToDocsModal
+        open={sendDocsOpen}
+        script={
+          loadedScriptState
+            ? { ...loadedScriptState, title, content: currentDoc }
+            : null
+        }
+        settings={settings}
+        onClose={() => setSendDocsOpen(false)}
+        onSent={() => {
+          getScriptLocal(scriptId).then((refreshed) => {
+            if (refreshed) {
+              scriptRef.current = refreshed;
+              setLoadedScriptState(refreshed);
+            }
+          });
+        }}
+      />
 
       {/* Hidden Print View for Ctrl+P / Save as PDF */}
       <PrintView

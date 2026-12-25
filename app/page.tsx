@@ -25,6 +25,7 @@ import { createEmptyDocument } from "@/lib/editor/helpers";
 import { createSampleScriptDocument } from "@/lib/editor/sample";
 import { parseFountain } from "@/lib/export";
 import {
+  flushGoogleDocsQueue,
   getValidGoogleToken,
   resolveRemoteDriveDelete,
   syncAllWithDriveWithRetry,
@@ -89,6 +90,8 @@ export default function ScriptListPage() {
 
     const token = await getValidGoogleToken();
     if (!token) return;
+
+    await flushGoogleDocsQueue(token.accessToken).catch(() => {});
 
     setSyncStatus("syncing");
     const res = await syncAllWithDriveWithRetry({
