@@ -537,6 +537,60 @@ ipcMain.handle("drisho:google:signOut", async () => {
   return { ok: true };
 });
 
+// --- BYOK AI API Key Storage (OS keychain via safeStorage) ---
+
+function getAiKeysFilePath() {
+  return path.join(app.getPath("userData"), "ai-keys.bin");
+}
+
+async function readAiKeyMap() {
+  try {
+    if (!safeStorage.isEncryptionAvailable()) return {};
+    const raw = await fs.readFile(getAiKeysFilePath());
+    const decrypted = safeStorage.decryptString(raw);
+    const parsed = JSON.parse(decrypted);
+    return parsed && typeof parsed === "object" ? parsed : {};
+  } catch {
+    return {};
+  }
+}
+
+async function writeAiKeyMap(map) {
+  if (!safeStorage.isEncryptionAvailable()) {
+    throw new Error("OS keychain encryption is not available on this device.");
+  }
+  const encrypted = safeStorage.encryptString(JSON.stringify(map));
+  await fs.writeFile(getAiKeysFilePath(), encrypted);
+}
+
+ipcMain.handle("drisho:ai:saveKey", async (_event, provider, apiKey) => {
+  const map = await readAiKeyMap();
+  map[provider] = apiKey;
+  await writeAiKeyMap(map);
+  return { ok: true };
+});
+
+ipcMain.handle("drisho:ai:getKey", async (_event, provider) => {
+  const map = await readAiKeyMap();
+  return { apiKey: typeof map[provider] === "string" ? map[provider] : null };
+});
+
+ipcMain.handle("drisho:ai:deleteKey", async (_event, provider) => {
+  const map = await readAiKeyMap();
+  delete map[provider];
+  if (Object.keys(map).length === 0) {
+    await fs.unlink(getAiKeysFilePath()).catch(() => {});
+  } else {
+    await writeAiKeyMap(map);
+  }
+  return { ok: true };
+});
+
+ipcMain.handle("drisho:ai:hasKey", async (_event, provider) => {
+  const map = await readAiKeyMap();
+  return { hasKey: typeof map[provider] === "string" && map[provider].length > 0 };
+});
+
 app.whenReady().then(() => {
   buildMenu();
   createWindow();

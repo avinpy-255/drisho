@@ -54,12 +54,27 @@ export interface CapacitorGoogleAuthPlugin {
   signOut: () => Promise<{ ok: boolean }>;
 }
 
+export interface DesktopAiKeysBridge {
+  saveKey: (provider: string, apiKey: string) => Promise<{ ok: boolean }>;
+  getKey: (provider: string) => Promise<{ apiKey: string | null }>;
+  deleteKey: (provider: string) => Promise<{ ok: boolean }>;
+  hasKey: (provider: string) => Promise<{ hasKey: boolean }>;
+}
+
+export interface CapacitorKeystorePlugin {
+  saveKey: (args: { provider: string; apiKey: string }) => Promise<{ ok: boolean }>;
+  getKey: (args: { provider: string }) => Promise<{ apiKey: string | null }>;
+  deleteKey: (args: { provider: string }) => Promise<{ ok: boolean }>;
+  hasKey: (args: { provider: string }) => Promise<{ hasKey: boolean }>;
+}
+
 export interface CapacitorBridge {
   isNativePlatform?: () => boolean;
   getPlatform?: () => string;
   Plugins?: {
     DrishoStorage?: CapacitorDrishoStoragePlugin;
     DrishoGoogleAuth?: CapacitorGoogleAuthPlugin;
+    DrishoKeystore?: CapacitorKeystorePlugin;
   };
 }
 
@@ -68,6 +83,7 @@ export interface DrishoDesktopBridge {
   platform: string;
   storage?: DesktopStorageBridge;
   googleAuth?: DesktopGoogleAuthBridge;
+  aiKeys?: DesktopAiKeysBridge;
 }
 
 declare global {

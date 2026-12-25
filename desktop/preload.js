@@ -21,4 +21,10 @@ contextBridge.exposeInMainWorld("drishoDesktop", {
     status: () => ipcRenderer.invoke("drisho:google:status"),
     signOut: () => ipcRenderer.invoke("drisho:google:signOut"),
   },
+  aiKeys: {
+    saveKey: (provider, apiKey) => ipcRenderer.invoke("drisho:ai:saveKey", provider, apiKey),
+    getKey: (provider) => ipcRenderer.invoke("drisho:ai:getKey", provider),
+    deleteKey: (provider) => ipcRenderer.invoke("drisho:ai:deleteKey", provider),
+    hasKey: (provider) => ipcRenderer.invoke("drisho:ai:hasKey", provider),
+  },
 });
