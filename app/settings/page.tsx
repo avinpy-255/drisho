@@ -27,6 +27,14 @@ import {
 import { triggerSplashReplay } from "@/components/SplashScreen";
 import { formatExportFilename, triggerDownload } from "@/lib/export";
 import {
+  AI_PROVIDER_META,
+  deleteAiApiKey,
+  getAiKeyStorageSecurityInfo,
+  hasAiApiKey,
+  saveAiApiKey,
+  type AiProvider,
+} from "@/lib/ai";
+import {
   getGoogleAuthStatus,
   setCustomGoogleClientId,
   signInGoogle,
@@ -97,6 +105,13 @@ export default function SettingsPage() {
   const [googleBusy, setGoogleBusy] = useState(false);
   const [googleMsg, setGoogleMsg] = useState<string | null>(null);
   const [customClientId, setCustomClientId] = useState("");
+  const [aiKeyInput, setAiKeyInput] = useState("");
+  const [aiHasKey, setAiHasKey] = useState(false);
+  const [aiMsg, setAiMsg] = useState<string | null>(null);
+
+  const selectedAiProvider: AiProvider =
+    (settings.ai?.provider as AiProvider) || "gemini";
+  const aiSecurity = getAiKeyStorageSecurityInfo();
 
   const refreshStorageState = useCallback(async () => {
     const detected = detectStorageCapabilities();
@@ -106,11 +121,14 @@ export default function SettingsPage() {
       getAllScriptsLocal(false),
       getGoogleAuthStatus(),
     ]);
+    const prov = (loaded.ai?.provider as AiProvider) || "gemini";
+    const keyPresent = await hasAiApiKey(prov);
     setCaps(detected);
     setSettings(loaded);
     setFolderState(state);
     setScriptCount(scripts.length);
     setGoogleStatus(gStatus);
+    setAiHasKey(keyPresent);
     applyThemeToDom(loaded);
   }, []);
 
@@ -121,13 +139,17 @@ export default function SettingsPage() {
       checkFolderReachable(),
       getAllScriptsLocal(false),
       getGoogleAuthStatus(),
-    ]).then(([loaded, state, scripts, gStatus]) => {
+    ]).then(async ([loaded, state, scripts, gStatus]) => {
+      if (!active) return;
+      const prov = (loaded.ai?.provider as AiProvider) || "gemini";
+      const keyPresent = await hasAiApiKey(prov);
       if (!active) return;
       setCaps(detectStorageCapabilities());
       setSettings(loaded);
       setFolderState(state);
       setScriptCount(scripts.length);
       setGoogleStatus(gStatus);
+      setAiHasKey(keyPresent);
       applyThemeToDom(loaded);
     });
     return () => {
@@ -557,7 +579,116 @@ export default function SettingsPage() {
           <p className="text-[11px] text-[var(--text-secondary)] bg-[var(--bg-app)] border border-[var(--border-color)] rounded-xl p-3">
             Your API key stays on this device only and is never written into your scripts folder,
             sidecars, Google Drive, or Supabase.
+            {aiSecurity.warning ? ` ${aiSecurity.warning}` : " Stored encrypted in your OS/Android keystore."}
           </p>
+
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <div>
+              <label htmlFor="ai-provider-select" className="block text-xs font-mono text-[var(--text-secondary)] mb-1">
+                Provider
+              </label>
+              <select
+                id="ai-provider-select"
+                data-testid="ai-provider-select"
+                value={selectedAiProvider}
+                onChange={async (e) => {
+                  const nextProv = e.target.value as AiProvider;
+                  await updateSettings({
+                    ...settings,
+                    ai: {
+                      ...settings.ai,
+                      provider: nextProv,
+                      model: AI_PROVIDER_META[nextProv].defaultModel,
+                    },
+                  });
+                  setAiHasKey(await hasAiApiKey(nextProv));
+                  setAiKeyInput("");
+                  setAiMsg(null);
+                }}
+                className="w-full px-3 py-2 rounded-lg border border-[var(--border-color)] bg-[var(--bg-app)] text-sm font-mono"
+              >
+                {(Object.keys(AI_PROVIDER_META) as AiProvider[]).map((prov) => (
+                  <option key={prov} value={prov}>
+                    {AI_PROVIDER_META[prov].label}
+                  </option>
+                ))}
+              </select>
+            </div>
+
+            <div>
+              <label htmlFor="ai-model-input" className="block text-xs font-mono text-[var(--text-secondary)] mb-1">
+                Model
+              </label>
+              <input
+                id="ai-model-input"
+                type="text"
+                value={settings.ai?.model ?? AI_PROVIDER_META[selectedAiProvider].defaultModel}
+                onChange={(e) =>
+                  updateSettings({
+                    ...settings,
+                    ai: {
+                      ...settings.ai,
+                      provider: selectedAiProvider,
+                      model: e.target.value,
+                    },
+                  })
+                }
+                placeholder={AI_PROVIDER_META[selectedAiProvider].defaultModel}
+                className="w-full px-3 py-2 rounded-lg border border-[var(--border-color)] bg-[var(--bg-app)] text-sm font-mono"
+              />
+            </div>
+          </div>
+
+          {AI_PROVIDER_META[selectedAiProvider].requiresKey && (
+            <div className="space-y-2">
+              <div className="flex flex-wrap items-center gap-2">
+                <input
+                  type="password"
+                  value={aiKeyInput}
+                  onChange={(e) => setAiKeyInput(e.target.value)}
+                  placeholder={
+                    aiHasKey
+                      ? "Key saved on this device (enter new key to replace)"
+                      : `Enter ${AI_PROVIDER_META[selectedAiProvider].label} API key`
+                  }
+                  aria-label="AI provider API key"
+                  data-testid="ai-api-key-input"
+                  className="flex-1 min-w-[200px] px-3 py-2 rounded-lg border border-[var(--border-color)] bg-[var(--bg-app)] text-sm font-mono"
+                />
+                <button
+                  type="button"
+                  data-testid="ai-save-key-btn"
+                  onClick={async () => {
+                    if (!aiKeyInput.trim()) return;
+                    await saveAiApiKey(selectedAiProvider, aiKeyInput);
+                    setAiKeyInput("");
+                    setAiHasKey(true);
+                    setAiMsg(`Saved ${AI_PROVIDER_META[selectedAiProvider].label} key on this device.`);
+                  }}
+                  className="min-h-[38px] px-3.5 rounded-xl bg-[var(--accent)] text-[var(--accent-fg)] text-xs font-mono font-semibold"
+                >
+                  Save key
+                </button>
+                {aiHasKey && (
+                  <button
+                    type="button"
+                    data-testid="ai-remove-key-btn"
+                    onClick={async () => {
+                      await deleteAiApiKey(selectedAiProvider);
+                      setAiHasKey(false);
+                      setAiMsg(`Removed ${AI_PROVIDER_META[selectedAiProvider].label} key from this device.`);
+                    }}
+                    className="min-h-[38px] px-3 rounded-xl bg-[var(--danger-soft)] text-[var(--danger)] text-xs font-mono font-semibold"
+                  >
+                    Remove key
+                  </button>
+                )}
+              </div>
+              {aiMsg && (
+                <p className="text-xs font-mono text-[var(--accent)]">{aiMsg}</p>
+              )}
+            </div>
+          )}
         </section>
 
         <section className="bg-[var(--bg-surface)] border border-[var(--border-color)] rounded-2xl p-5 space-y-5">

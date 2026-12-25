@@ -11,6 +11,7 @@ import {
   ArrowLeft,
   BarChart3,
   BookOpen,
+  Bot,
   Download,
   Eye,
   HelpCircle,
@@ -88,6 +89,7 @@ import {
   type TypingLanguage,
   type VersionRecord,
 } from "@/lib/types";
+import { AiAssistantModal } from "./AiAssistantModal";
 import { CorkboardPanel } from "./CorkboardPanel";
 import { DrishoMark } from "./DrishoLogo";
 import { FindReplaceBar } from "./FindReplaceBar";
@@ -140,6 +142,9 @@ export function ScreenplayEditor({ scriptId }: ScreenplayEditorProps) {
   const [findOpen, setFindOpen] = useState(false);
   const [exportOpen, setExportOpen] = useState(false);
   const [sendDocsOpen, setSendDocsOpen] = useState(false);
+  const [aiOpen, setAiOpen] = useState(false);
+  const [aiSelectedText, setAiSelectedText] = useState("");
+  const [aiActiveSceneId, setAiActiveSceneId] = useState<string | undefined>(undefined);
   const [versionsOpen, setVersionsOpen] = useState(false);
   const [guideOpen, setGuideOpen] = useState(false);
   const [mobileToolsOpen, setMobileToolsOpen] = useState(false);
@@ -708,6 +713,61 @@ export function ScreenplayEditor({ scriptId }: ScreenplayEditorProps) {
     setVersionsOpen(true);
   };
 
+  const openAiModal = () => {
+    if (editor) {
+      const { from, to, empty } = editor.state.selection;
+      setAiSelectedText(empty ? "" : editor.state.doc.textBetween(from, to, "\n"));
+      let currentScene: string | undefined;
+      editor.state.doc.forEach((node, pos) => {
+        if (pos <= from && node.attrs.elementType === "scene" && typeof node.attrs.id === "string") {
+          currentScene = node.attrs.id;
+        }
+      });
+      setAiActiveSceneId(currentScene);
+    }
+    setAiOpen(true);
+  };
+
+  const handleApplyAiDocument = async (candidateDoc: ScriptDocument) => {
+    if (!editor || !scriptRef.current) return;
+    // Snapshot before applying AI diff (v3 Section 7.1)
+    const preApplyDoc = extractScriptBlocks(editor, sceneMetaRef.current);
+    await createVersionSnapshot(scriptRef.current.id, preApplyDoc, scriptRef.current.userId);
+
+    sceneMetaRef.current = candidateDoc.sceneMeta ?? sceneMetaRef.current;
+    const json = blocksToTiptapDoc(candidateDoc);
+    editor.commands.setContent(json as Record<string, unknown>, { emitUpdate: false });
+    const withTiptap = extractScriptBlocks(editor, sceneMetaRef.current);
+    setCurrentDoc(withTiptap);
+    const saved = await saveLocalDraft(scriptRef.current, withTiptap, titleRef.current);
+    scriptRef.current = saved;
+    await runCloudSync(saved);
+  };
+
+  const handleApplyAiVariant = async (variantText: string) => {
+    if (!editor || !scriptRef.current) return;
+    const preApplyDoc = extractScriptBlocks(editor, sceneMetaRef.current);
+    await createVersionSnapshot(scriptRef.current.id, preApplyDoc, scriptRef.current.userId);
+
+    const { $from } = editor.state.selection;
+    const blockStart = $from.start();
+    const blockEnd = $from.end();
+    const normalized = variantText.normalize("NFC");
+    const tr = editor.state.tr.replaceWith(
+      blockStart,
+      blockEnd,
+      editor.state.schema.text(normalized),
+    );
+    tr.setSelection(TextSelection.create(tr.doc, blockStart + normalized.length));
+    editor.view.dispatch(tr);
+
+    const updatedDoc = extractScriptBlocks(editor, sceneMetaRef.current);
+    setCurrentDoc(updatedDoc);
+    const saved = await saveLocalDraft(scriptRef.current, updatedDoc, titleRef.current);
+    scriptRef.current = saved;
+    await runCloudSync(saved);
+  };
+
   const restoreVersion = async (ver: VersionRecord) => {
     if (!editor || !scriptRef.current) return;
     sceneMetaRef.current = ver.content.sceneMeta ?? {};
@@ -935,6 +995,19 @@ export function ScreenplayEditor({ scriptId }: ScreenplayEditorProps) {
             >
               <History className="w-4 h-4" />
             </button>
+
+            {settings.ai?.enabled && (
+              <button
+                type="button"
+                onClick={openAiModal}
+                data-testid="ai-assistant-btn"
+                className="min-h-[44px] min-w-[44px] flex items-center justify-center rounded-lg hover:bg-[var(--bg-subtle)] text-[var(--accent)]"
+                title="AI Assistant (BYOK)"
+                aria-label="Open AI Assistant"
+              >
+                <Bot className="w-4 h-4" />
+              </button>
+            )}
 
             <button
               type="button"
@@ -1382,6 +1455,29 @@ export function ScreenplayEditor({ scriptId }: ScreenplayEditorProps) {
       />
 
       <QuickGuideModal open={guideOpen} onClose={() => setGuideOpen(false)} />
+
+      <AiAssistantModal
+        open={aiOpen}
+        settings={settings}
+        currentDoc={currentDoc}
+        selectedText={aiSelectedText}
+        activeSceneId={aiActiveSceneId}
+        onClose={() => setAiOpen(false)}
+        onSaveBanglishWord={async (roman, bengali) => {
+          const updated = await incrementDictionaryUsageLocal(roman, bengali);
+          setDictionary(await getDictionaryLocal());
+          syncDictionaryEntryRemote(updated).catch(() => {});
+        }}
+        onSaveSceneSummary={async (sceneId, summary) => {
+          const existing = sceneMetaRef.current[sceneId] ?? {
+            status: "draft" as const,
+            color: "none" as const,
+          };
+          await handleUpdateSceneMeta(sceneId, { ...existing, summary });
+        }}
+        onApplyVariantToActiveBlock={handleApplyAiVariant}
+        onApplyCandidateDocument={handleApplyAiDocument}
+      />
 
       <SendToDocsModal
         open={sendDocsOpen}
