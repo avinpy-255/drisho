@@ -193,4 +193,30 @@ describe("v3 storage capability & backup helpers", () => {
     const caps = detectStorageCapabilities();
     expect(["electron", "web-fs", "capacitor", "app-only"]).toContain(caps.capability);
   });
+
+  it("detects Capacitor Android DrishoStorage capability when present", () => {
+    const prev = window.Capacitor;
+    window.Capacitor = {
+      isNativePlatform: () => true,
+      getPlatform: () => "android",
+      Plugins: {
+        DrishoStorage: {
+          pickFolder: async () => ({ canceled: false, uri: "content://tree/1", label: "DRISHO" }),
+          checkFolder: async () => ({ reachable: true, label: "DRISHO" }),
+          readDirectory: async () => ({ files: [] }),
+          writeFiles: async () => ({ written: 1 }),
+          deleteFiles: async () => ({ deleted: 1 }),
+          migrateFolder: async () => ({ migrated: 1, verified: 1 }),
+        },
+      },
+    };
+    try {
+      const caps = detectStorageCapabilities();
+      expect(caps.capability).toBe("capacitor");
+      expect(caps.supportsFolderPicker).toBe(true);
+      expect(caps.browserLabel).toBe("Android App");
+    } finally {
+      window.Capacitor = prev;
+    }
+  });
 });

@@ -17,6 +17,32 @@ export interface DesktopStorageBridge {
   ) => Promise<{ migrated: number; verified: number }>;
 }
 
+export interface CapacitorDrishoStoragePlugin {
+  pickFolder: () => Promise<{ canceled: boolean; uri?: string; label?: string }>;
+  checkFolder: (args: { uri: string }) => Promise<{ reachable: boolean; label: string }>;
+  readDirectory: (args: {
+    uri: string;
+  }) => Promise<{ files: Array<{ relPath: string; content: string }> }>;
+  writeFiles: (args: {
+    uri: string;
+    files: Array<{ relPath: string; content: string }>;
+  }) => Promise<{ written: number }>;
+  deleteFiles: (args: { uri: string; relPaths: string[] }) => Promise<{ deleted: number }>;
+  migrateFolder: (args: {
+    fromUri: string;
+    toUri: string;
+    mode: "copy" | "move";
+  }) => Promise<{ migrated: number; verified: number }>;
+}
+
+export interface CapacitorBridge {
+  isNativePlatform?: () => boolean;
+  getPlatform?: () => string;
+  Plugins?: {
+    DrishoStorage?: CapacitorDrishoStoragePlugin;
+  };
+}
+
 export interface DrishoDesktopBridge {
   retryConnection: () => void;
   platform: string;
@@ -26,6 +52,7 @@ export interface DrishoDesktopBridge {
 declare global {
   interface Window {
     drishoDesktop?: DrishoDesktopBridge;
+    Capacitor?: CapacitorBridge;
     showDirectoryPicker?: (options?: {
       id?: string;
       mode?: "read" | "readwrite";
@@ -62,6 +89,16 @@ export function detectStorageCapabilities(): StorageCapabilityInfo {
     };
   }
 
+  if (window.Capacitor?.isNativePlatform?.() && window.Capacitor?.Plugins?.DrishoStorage) {
+    const plat = window.Capacitor.getPlatform?.() ?? "android";
+    return {
+      capability: "capacitor",
+      supportsFolderPicker: true,
+      isMobileBrowser: true,
+      browserLabel: plat === "ios" ? "iOS App" : "Android App",
+    };
+  }
+
   const ua = typeof navigator !== "undefined" ? navigator.userAgent : "";
   const isMobile = /Android|iPhone|iPad|iPod/i.test(ua);
 
@@ -85,3 +122,4 @@ export function detectStorageCapabilities(): StorageCapabilityInfo {
         : "Browser",
   };
 }
+

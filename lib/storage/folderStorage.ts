@@ -227,6 +227,29 @@ export async function checkFolderReachable(): Promise<FolderState> {
     };
   }
 
+  if (caps.capability === "capacitor" && window.Capacitor?.Plugins?.DrishoStorage) {
+    if (!settings.storageFolderPath) {
+      return {
+        mode: "folder",
+        status: "unreachable",
+        folderLabel: settings.storageFolderLabel || "Android Folder",
+        lastSavedAt,
+        lastBackupAt: settings.lastBackupAt,
+      };
+    }
+    const check = await window.Capacitor.Plugins.DrishoStorage.checkFolder({
+      uri: settings.storageFolderPath,
+    });
+    return {
+      mode: "folder",
+      status: check.reachable ? "connected" : "needs_reconnect",
+      folderLabel: check.label || settings.storageFolderLabel || "Android Folder",
+      folderPath: settings.storageFolderPath,
+      lastSavedAt,
+      lastBackupAt: settings.lastBackupAt,
+    };
+  }
+
   if (caps.capability === "web-fs") {
     const handle = await getStoredFolderHandle();
     if (!handle) {
@@ -291,6 +314,18 @@ export async function syncScriptToFolder(
       return true;
     }
 
+    if (
+      caps.capability === "capacitor" &&
+      window.Capacitor?.Plugins?.DrishoStorage &&
+      settings.storageFolderPath
+    ) {
+      await window.Capacitor.Plugins.DrishoStorage.writeFiles({
+        uri: settings.storageFolderPath,
+        files,
+      });
+      return true;
+    }
+
     if (caps.capability === "web-fs") {
       const handle = await getStoredFolderHandle();
       if (!handle) return false;
@@ -316,6 +351,18 @@ export async function deleteScriptFromFolder(script: ScriptRecord): Promise<void
     const caps = detectStorageCapabilities();
     if (caps.capability === "electron" && window.drishoDesktop?.storage && settings.storageFolderPath) {
       await window.drishoDesktop.storage.deleteFiles(settings.storageFolderPath, relPaths);
+      return;
+    }
+
+    if (
+      caps.capability === "capacitor" &&
+      window.Capacitor?.Plugins?.DrishoStorage &&
+      settings.storageFolderPath
+    ) {
+      await window.Capacitor.Plugins.DrishoStorage.deleteFiles({
+        uri: settings.storageFolderPath,
+        relPaths,
+      });
       return;
     }
 
@@ -416,6 +463,15 @@ export async function loadScriptsFromFolder(): Promise<{
   if (caps.capability === "electron" && window.drishoDesktop?.storage && settings.storageFolderPath) {
     const res = await window.drishoDesktop.storage.readDirectory(settings.storageFolderPath);
     files = res.files;
+  } else if (
+    caps.capability === "capacitor" &&
+    window.Capacitor?.Plugins?.DrishoStorage &&
+    settings.storageFolderPath
+  ) {
+    const res = await window.Capacitor.Plugins.DrishoStorage.readDirectory({
+      uri: settings.storageFolderPath,
+    });
+    files = res.files;
   } else if (caps.capability === "web-fs") {
     const handle = await getStoredFolderHandle();
     if (!handle) return { imported: 0, updated: 0, staleCount: 0 };
@@ -468,6 +524,33 @@ export async function pickAndConnectFolder(options?: {
     }
     await recordLastSavedAt();
     return { ok: true, state: await checkFolderReachable(), imported: loaded.imported };
+  }
+
+  if (caps.capability === "capacitor" && window.Capacitor?.Plugins?.DrishoStorage) {
+    try {
+      const picked = await window.Capacitor.Plugins.DrishoStorage.pickFolder();
+      if (picked.canceled || !picked.uri) {
+        return { ok: false, state: await checkFolderReachable(), imported: 0 };
+      }
+      await saveSettingsLocal({
+        ...settings,
+        storageMode: "folder",
+        storageFolderPath: picked.uri,
+        storageFolderLabel: picked.label || "Android Folder",
+        updatedAt: new Date().toISOString(),
+      });
+      const loaded = await loadScriptsFromFolder();
+      const localScripts = await getAllScriptsLocal(true);
+      for (const s of localScripts) {
+        if (!s.deletedAt) {
+          await syncScriptToFolder(s);
+        }
+      }
+      await recordLastSavedAt();
+      return { ok: true, state: await checkFolderReachable(), imported: loaded.imported };
+    } catch {
+      return { ok: false, state: await checkFolderReachable(), imported: 0 };
+    }
   }
 
   if (caps.capability === "web-fs" && typeof window.showDirectoryPicker === "function") {
@@ -562,6 +645,45 @@ export async function changeFolderLocation(
       updatedAt: new Date().toISOString(),
     });
 
+    const scripts = await getAllScriptsLocal(true);
+    let verifiedCount = 0;
+    for (const s of scripts) {
+      if (!s.deletedAt && (await syncScriptToFolder(s))) {
+        verifiedCount += 1;
+      }
+    }
+    await recordLastSavedAt();
+    return { ok: true, verifiedCount, state: await checkFolderReachable() };
+  }
+
+  if (caps.capability === "capacitor" && window.Capacitor?.Plugins?.DrishoStorage) {
+    const oldUri = settings.storageFolderPath;
+    const picked = await window.Capacitor.Plugins.DrishoStorage.pickFolder();
+    if (picked.canceled || !picked.uri) {
+      return { ok: false, verifiedCount: 0, state: await checkFolderReachable() };
+    }
+    if (oldUri && oldUri !== picked.uri) {
+      const res = await window.Capacitor.Plugins.DrishoStorage.migrateFolder({
+        fromUri: oldUri,
+        toUri: picked.uri,
+        mode,
+      });
+      if (res.verified !== res.migrated) {
+        return {
+          ok: false,
+          verifiedCount: res.verified,
+          state: await checkFolderReachable(),
+          error: "Verification mismatch while moving files on Android.",
+        };
+      }
+    }
+    await saveSettingsLocal({
+      ...settings,
+      storageMode: "folder",
+      storageFolderPath: picked.uri,
+      storageFolderLabel: picked.label || "Android Folder",
+      updatedAt: new Date().toISOString(),
+    });
     const scripts = await getAllScriptsLocal(true);
     let verifiedCount = 0;
     for (const s of scripts) {
@@ -747,3 +869,4 @@ export async function exportEverythingAsZip(): Promise<{
     exportedAt: payload.exportedAt,
   };
 }
+
