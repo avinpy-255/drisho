@@ -15,6 +15,24 @@ export type ThemeMode = "dracula" | "cyberpunk" | "matte";
 
 export type SyncStatus = "saved_local" | "synced" | "offline" | "conflict" | "syncing";
 
+export type StorageMode = "app" | "folder";
+
+export type SyncTarget = "none" | "drive" | "supabase";
+
+export interface LinkedGoogleDoc {
+  docId: string;
+  url: string;
+  title: string;
+  lastSentAt: string;
+}
+
+export interface GoogleDriveFileMeta {
+  fountainFileId?: string;
+  sidecarFileId?: string;
+  lastSyncedHash?: string;
+  modifiedTime?: string;
+}
+
 export type SceneStatus = "draft" | "rewrite" | "done";
 
 export type SceneTagColor = "none" | "violet" | "cyan" | "amber" | "emerald" | "rose";
@@ -55,6 +73,14 @@ export interface ScriptRecord {
   dirty?: boolean;
   isConflict?: boolean;
   conflictOf?: string;
+  /** v3 per-script cloud sync target (one cloud per script) */
+  syncTarget?: SyncTarget;
+  /** v3 linked Google Doc metadata */
+  linkedDoc?: LinkedGoogleDoc;
+  /** v3 Google Drive file sync metadata */
+  driveMeta?: GoogleDriveFileMeta;
+  /** True when `.fountain` was modified outside DRISHO and sidecar metadata may be out of date */
+  sidecarStale?: boolean;
 }
 
 export interface VersionRecord {
@@ -87,6 +113,24 @@ export interface AppSettings {
   autoDashesAndEllipsis: boolean;
   defaultLanguageByElement: Record<ElementType, TypingLanguage>;
   updatedAt?: string;
+  /** v3 guided setup & storage/integrations/AI preferences */
+  wizardCompleted?: boolean;
+  defaultTypingMode?: TypingLanguage;
+  storageMode?: StorageMode;
+  storageFolderLabel?: string;
+  storageFolderPath?: string;
+  defaultSyncTarget?: SyncTarget;
+  lastBackupAt?: string;
+  integrations?: {
+    driveConnected?: boolean;
+    driveEmail?: string;
+    docsConnected?: boolean;
+  };
+  ai?: {
+    enabled?: boolean;
+    provider?: string;
+    model?: string;
+  };
 }
 
 export const THEME_ORDER: ThemeMode[] = ["dracula", "cyberpunk", "matte"];
@@ -244,5 +288,13 @@ export const DEFAULT_SETTINGS: AppSettings = {
     dialogue: "bn",
     transition: "en",
     note: "bn",
+  },
+  wizardCompleted: false,
+  defaultTypingMode: "bn",
+  storageMode: "app",
+  defaultSyncTarget: "none",
+  integrations: {},
+  ai: {
+    enabled: false,
   },
 };
