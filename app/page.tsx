@@ -17,7 +17,7 @@ import {
   Trash2,
 } from "lucide-react";
 import { DrishoBrandLockup } from "@/components/DrishoLogo";
-import { InstallAppButton } from "@/components/InstallAppButton";
+import { InstallAppButton, InstallPwaBanner } from "@/components/InstallAppButton";
 import { QuickGuideModal } from "@/components/QuickGuideModal";
 import { createEmptyDocument } from "@/lib/editor/helpers";
 import { createSampleScriptDocument } from "@/lib/editor/sample";
@@ -296,6 +296,7 @@ export default function ScriptListPage() {
       </header>
 
       <main id="main-content" className="flex-1 max-w-4xl w-full mx-auto px-4 py-6">
+        <InstallPwaBanner />
         <div className="flex flex-wrap items-center justify-between gap-3 mb-6">
           <div className="flex items-center gap-2">
             <button

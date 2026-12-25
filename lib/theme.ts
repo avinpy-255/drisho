@@ -87,7 +87,7 @@ export function applyThemeToDom(input: ThemeMode | ThemeDomConfig): ThemeMode {
 
 /**
  * Tiny synchronous boot script injected in <head> to prevent wrong-theme FOUC
- * before IndexedDB hydrates.
+ * before IndexedDB hydrates and capture early PWA install prompts.
  */
-export const THEME_BOOT_INLINE_SCRIPT = `(function(){try{var r=document.documentElement;r.classList.add("dark");var raw=localStorage.getItem("${THEME_STORAGE_KEY}");var p=raw?JSON.parse(raw):{};var t=p.theme;if(p.autoSwitchThemeByTime){var h=new Date().getHours();t=h>=6&&h<18?"matte":h>=18&&h<22?"dracula":"cyberpunk";}if(t!=="dracula"&&t!=="cyberpunk"&&t!=="matte"){t="dracula";}r.dataset.theme=t;if(p.reducedMotion){r.dataset.reducedMotion="true";}}catch(e){document.documentElement.dataset.theme="dracula";document.documentElement.classList.add("dark");}})();`;
+export const THEME_BOOT_INLINE_SCRIPT = `(function(){try{var r=document.documentElement;r.classList.add("dark");var raw=localStorage.getItem("${THEME_STORAGE_KEY}");var p=raw?JSON.parse(raw):{};var t=p.theme;if(p.autoSwitchThemeByTime){var h=new Date().getHours();t=h>=6&&h<18?"matte":h>=18&&h<22?"dracula":"cyberpunk";}if(t!=="dracula"&&t!=="cyberpunk"&&t!=="matte"){t="dracula";}r.dataset.theme=t;if(p.reducedMotion){r.dataset.reducedMotion="true";}}catch(e){document.documentElement.dataset.theme="dracula";document.documentElement.classList.add("dark");}try{window.addEventListener("beforeinstallprompt",function(ev){ev.preventDefault();window.__drishoInstallPrompt=ev;window.dispatchEvent(new Event("drisho-install-prompt-change"));});window.addEventListener("appinstalled",function(){window.__drishoInstallPrompt=null;window.dispatchEvent(new Event("drisho-install-prompt-change"));});}catch(e){}})();`;
 
