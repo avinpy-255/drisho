@@ -35,6 +35,14 @@ html[data-theme="dracula"] {
   --font-ui-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
   --font-ui-sans: "Noto Sans Bengali", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
   --sp-font-screenplay: "Courier Prime", "Noto Sans Bengali", "SolaimanLipi", "Kalpurush", "Courier New", monospace;
+  --font-story: "Noto Serif Bengali", "Lora", "SolaimanLipi", "Kalpurush", Georgia, serif;
+
+  /* Story mode design tokens (Dracula) */
+  --story-text: #f3f3ec;
+  --story-heading: #f8f8f2;
+  --story-quote-bar: #bd93f9;
+  --story-note: #ffb86c;
+  --story-column-width: 66ch;
 }
 
 html[data-theme="cyberpunk"] {
@@ -67,6 +75,13 @@ html[data-theme="cyberpunk"] {
   --note-accent: #facc15;
   --note-soft: rgba(250, 204, 21, 0.12);
   --overlay-backdrop: rgba(4, 6, 12, 0.8);
+
+  /* Story mode design tokens (Cyberpunk) */
+  --story-text: #e6f0ff;
+  --story-heading: #22e6ff;
+  --story-quote-bar: #22e6ff;
+  --story-note: #facc15;
+  --story-column-width: 66ch;
 }
 
 html[data-theme="matte"] {
@@ -99,6 +114,13 @@ html[data-theme="matte"] {
   --note-accent: #d9c29c;
   --note-soft: rgba(217, 194, 156, 0.11);
   --overlay-backdrop: rgba(0, 0, 0, 0.78);
+
+  /* Story mode design tokens (Matte Black) */
+  --story-text: #e8e3da;
+  --story-heading: #f2ede4;
+  --story-quote-bar: #d9c29c;
+  --story-note: #d9c29c;
+  --story-column-width: 66ch;
 }
 
 /* Per-theme logo treatment */
@@ -163,12 +185,25 @@ html[data-theme="matte"] .drisho-logo--interactive:hover {
   animation: drisho-scanline-sweep 3.2s linear infinite;
 }
 
+/* Mode switch animated pill */
+.drisho-mode-switch__thumb {
+  transition: transform 180ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.drisho-mode-switch__btn {
+  transition: color 150ms ease, background-color 150ms ease;
+}
+
 /* Respect reduced motion (OS setting, in-app toggle, and Matte Black's zero-motion rule) */
 html[data-reduced-motion="true"] .drisho-logo,
 html[data-reduced-motion="true"] .drisho-dither-cell,
 html[data-reduced-motion="true"] .drisho-cyber-scanline,
+html[data-reduced-motion="true"] .drisho-mode-switch__thumb,
+html[data-reduced-motion="true"] .drisho-mode-switch__btn,
 html[data-theme="matte"] .drisho-dither-cell,
-html[data-theme="matte"] .drisho-cyber-scanline {
+html[data-theme="matte"] .drisho-cyber-scanline,
+html[data-theme="matte"] .drisho-mode-switch__thumb,
+html[data-theme="matte"] .drisho-mode-switch__btn {
   animation: none !important;
   transition: none !important;
 }
@@ -187,7 +222,9 @@ html[data-theme="matte"] .drisho-dither-cell {
 @media (prefers-reduced-motion: reduce) {
   .drisho-logo,
   .drisho-dither-cell,
-  .drisho-cyber-scanline {
+  .drisho-cyber-scanline,
+  .drisho-mode-switch__thumb,
+  .drisho-mode-switch__btn {
     animation: none !important;
     transition: none !important;
   }

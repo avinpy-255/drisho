@@ -1,0 +1,5 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="24" height="24" fill="none" shape-rendering="crispEdges" role="img" aria-label="Script mode">
+  <path d="M5 3h14v18H5z" stroke="currentColor" stroke-width="2" stroke-linejoin="miter"/>
+  <path d="M8 8h8M11 12h5M8 16h4" stroke="currentColor" stroke-width="2"/>
+  <rect x="14" y="15" width="2" height="3" style="fill:var(--accent,#bd93f9)"/>
+</svg>
