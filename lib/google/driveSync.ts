@@ -168,15 +168,15 @@ function groupRemotePairs(files: readonly DriveFileEntry[]): RemoteScriptPair[] 
 
   for (const f of files) {
     if (f.mimeType === "application/vnd.google-apps.folder") continue;
-    const isFountain = f.name.endsWith(".fountain");
+    const isPrimary = f.name.endsWith(".fountain") || f.name.endsWith(".md");
     const isSidecar = f.name.endsWith(".drisho.json");
-    if (!isFountain && !isSidecar) continue;
+    if (!isPrimary && !isSidecar) continue;
 
-    const baseKey = f.name.replace(/\.(fountain|drisho\.json)$/, "");
+    const baseKey = f.name.replace(/\.(fountain|md|drisho\.json)$/, "");
     const scriptId = f.appProperties?.drishoScriptId;
     const mapKey = scriptId ? `id:${scriptId}` : `name:${baseKey}`;
     const pair = byKey.get(mapKey) ?? { key: mapKey, scriptId };
-    if (isFountain) pair.fountain = f;
+    if (isPrimary) pair.fountain = f;
     if (isSidecar) pair.sidecar = f;
     if (scriptId && !pair.scriptId) pair.scriptId = scriptId;
     byKey.set(mapKey, pair);
@@ -201,10 +201,10 @@ async function uploadScriptPairToDrive(
 
   const uploadedFountain = await upsertDriveTextFile(accessToken, {
     fileId: script.driveMeta?.fountainFileId,
-    name: bundle.fountainPath,
+    name: bundle.primaryPath,
     parentId: rootFolderId,
-    content: bundle.fountainContent,
-    mimeType: "text/plain",
+    content: bundle.primaryContent,
+    mimeType: bundle.kind === "story" ? "text/markdown" : "text/plain",
     appProperties: appProps,
   });
 

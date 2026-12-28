@@ -1,6 +1,7 @@
 import { openDB, type DBSchema, type IDBPDatabase } from "idb";
 import {
   DEFAULT_SETTINGS,
+  getDocumentKind,
   normalizeThemeMode,
   type AppSettings,
   type DictionaryEntry,
@@ -38,9 +39,25 @@ interface ScriptAppDB extends DBSchema {
 }
 
 const DB_NAME = "script-app-db";
-const DB_VERSION = 2;
+const DB_VERSION = 3;
 
 let dbPromise: Promise<IDBPDatabase<ScriptAppDB>> | null = null;
+
+function normalizeScriptKind(record: ScriptRecord): ScriptRecord {
+  const kind = getDocumentKind(record);
+  const contentKind = record.content?.kind === "story" ? "story" : kind;
+  if (record.kind === kind && record.content?.kind === contentKind) {
+    return record;
+  }
+  return {
+    ...record,
+    kind,
+    content: {
+      ...record.content,
+      kind: contentKind,
+    },
+  };
+}
 
 function getDb(): Promise<IDBPDatabase<ScriptAppDB>> {
   if (typeof window === "undefined") {
@@ -48,7 +65,7 @@ function getDb(): Promise<IDBPDatabase<ScriptAppDB>> {
   }
   if (!dbPromise) {
     dbPromise = openDB<ScriptAppDB>(DB_NAME, DB_VERSION, {
-      upgrade(db) {
+      async upgrade(db, oldVersion, _newVersion, transaction) {
         if (!db.objectStoreNames.contains("scripts")) {
           const scriptStore = db.createObjectStore("scripts", { keyPath: "id" });
           scriptStore.createIndex("by-updated", "updatedAt");
@@ -69,6 +86,20 @@ function getDb(): Promise<IDBPDatabase<ScriptAppDB>> {
         if (!db.objectStoreNames.contains("meta")) {
           db.createObjectStore("meta");
         }
+
+        // Migration v3: stamp existing documents with kind: "screenplay"
+        if (oldVersion < 3) {
+          const store = transaction.objectStore("scripts");
+          let cursor = await store.openCursor();
+          while (cursor) {
+            const val = cursor.value;
+            const normalized = normalizeScriptKind(val);
+            if (normalized !== val) {
+              await cursor.update(normalized);
+            }
+            cursor = await cursor.continue();
+          }
+        }
       },
     });
   }
@@ -83,18 +114,20 @@ export async function getAllScriptsLocal(includeDeleted = false): Promise<Script
   const db = await getDb();
   const all = await db.getAll("scripts");
   return all
+    .map(normalizeScriptKind)
     .filter((s) => includeDeleted || !s.deletedAt)
     .sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
 }
 
 export async function getScriptLocal(id: string): Promise<ScriptRecord | undefined> {
   const db = await getDb();
-  return db.get("scripts", id);
+  const rec = await db.get("scripts", id);
+  return rec ? normalizeScriptKind(rec) : undefined;
 }
 
 export async function saveScriptLocal(script: ScriptRecord): Promise<void> {
   const db = await getDb();
-  await db.put("scripts", script);
+  await db.put("scripts", normalizeScriptKind(script));
 }
 
 export async function deleteScriptPermanentlyLocal(id: string): Promise<void> {
@@ -186,6 +219,10 @@ export async function getSettingsLocal(): Promise<AppSettings> {
     ai: {
       ...DEFAULT_SETTINGS.ai,
       ...(saved.ai || {}),
+    },
+    updates: {
+      ...DEFAULT_SETTINGS.updates,
+      ...(saved.updates || {}),
     },
   };
 }

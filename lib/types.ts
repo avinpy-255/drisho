@@ -7,6 +7,21 @@ export type ElementType =
   | "transition"
   | "note";
 
+export type DocumentKind = "screenplay" | "story";
+
+export type AppMode = "script" | "story";
+
+export type StoryBlockType =
+  | "chapter"
+  | "paragraph"
+  | "sceneBreak"
+  | "blockquote"
+  | "note";
+
+export type DialogueQuoteStyle = "double" | "single" | "none";
+
+export type UpdateChannel = "stable" | "beta";
+
 export type TypingLanguage = "bn" | "en";
 
 export type PaperSize = "a4" | "letter";
@@ -51,19 +66,40 @@ export interface ScriptBlock {
   text: string;
 }
 
+export interface StoryBlock {
+  id: string;
+  type: StoryBlockType;
+  text: string;
+  /** Optional inline formatting spans or plain text fallback */
+  runs?: Array<{
+    text: string;
+    bold?: boolean;
+    italic?: boolean;
+    roman?: string;
+  }>;
+}
+
 export interface ScriptDocument {
   schema: 1;
+  /** Document workspace kind; defaults to "screenplay" for existing documents */
+  kind?: DocumentKind;
   blocks: ScriptBlock[];
-  /** Optional rich TipTap JSON preserving Roman marks for revert-on-tap */
+  /** Prose blocks used when kind === "story" */
+  storyBlocks?: StoryBlock[];
+  /** Optional rich TipTap JSON preserving Roman marks (and bold/italic in story mode) */
   tiptap?: unknown;
   /** Optional per-scene planning metadata keyed by scene block ID (never exported) */
   sceneMeta?: Record<string, SceneMeta>;
+  /** Optional per-chapter planning metadata keyed by chapter block ID (never exported) */
+  chapterMeta?: Record<string, SceneMeta>;
 }
 
 export interface ScriptRecord {
   id: string;
   userId: string;
   title: string;
+  /** Document workspace kind; defaults to "screenplay" */
+  kind?: DocumentKind;
   content: ScriptDocument;
   revision: number;
   createdAt: string;
@@ -79,8 +115,25 @@ export interface ScriptRecord {
   linkedDoc?: LinkedGoogleDoc;
   /** v3 Google Drive file sync metadata */
   driveMeta?: GoogleDriveFileMeta;
-  /** True when `.fountain` was modified outside DRISHO and sidecar metadata may be out of date */
+  /** True when `.fountain` or `.md` was modified outside DRISHO and sidecar metadata may be out of date */
   sidecarStale?: boolean;
+}
+
+export function getDocumentKind(
+  input?: { kind?: DocumentKind; content?: { kind?: DocumentKind } } | null,
+): DocumentKind {
+  if (!input) return "screenplay";
+  if (input.kind === "story") return "story";
+  if (input.content?.kind === "story") return "story";
+  return "screenplay";
+}
+
+export function kindToAppMode(kind: DocumentKind): AppMode {
+  return kind === "story" ? "story" : "script";
+}
+
+export function appModeToKind(mode: AppMode): DocumentKind {
+  return mode === "story" ? "story" : "screenplay";
 }
 
 export interface VersionRecord {
@@ -130,6 +183,21 @@ export interface AppSettings {
     enabled?: boolean;
     provider?: string;
     model?: string;
+  };
+  /** Story mode & mode switch preferences */
+  lastMode?: AppMode;
+  lastScriptId?: string;
+  lastStoryId?: string;
+  dialogueQuoteStyle?: DialogueQuoteStyle;
+  readingWpm?: number;
+  dailyWordGoal?: number;
+  storyFontSize?: number;
+  lastSeenVersion?: string;
+  updates?: {
+    autoCheck?: boolean;
+    channel?: UpdateChannel;
+    skippedVersion?: string;
+    lastCheckedAt?: string;
   };
 }
 
@@ -296,5 +364,14 @@ export const DEFAULT_SETTINGS: AppSettings = {
   integrations: {},
   ai: {
     enabled: false,
+  },
+  lastMode: "script",
+  dialogueQuoteStyle: "double",
+  readingWpm: 180,
+  dailyWordGoal: 500,
+  storyFontSize: 19,
+  updates: {
+    autoCheck: true,
+    channel: "stable",
   },
 };

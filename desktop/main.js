@@ -158,7 +158,12 @@ async function collectFolderFiles(baseDir) {
   const files = [];
   const entries = await fs.readdir(baseDir, { withFileTypes: true }).catch(() => []);
   for (const entry of entries) {
-    if (entry.isFile() && (entry.name.endsWith(".fountain") || entry.name.endsWith(".drisho.json"))) {
+    if (
+      entry.isFile() &&
+      (entry.name.endsWith(".fountain") ||
+        entry.name.endsWith(".md") ||
+        entry.name.endsWith(".drisho.json"))
+    ) {
       const full = path.join(baseDir, entry.name);
       const content = await fs.readFile(full, "utf8");
       files.push({ relPath: entry.name, content });

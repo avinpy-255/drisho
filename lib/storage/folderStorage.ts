@@ -147,7 +147,7 @@ async function readFilesFromWebDir(
   for await (const [name, handle] of iterRoot.entries()) {
     if (
       handle.kind === "file" &&
-      (name.endsWith(".fountain") || name.endsWith(".drisho.json"))
+      (name.endsWith(".fountain") || name.endsWith(".md") || name.endsWith(".drisho.json"))
     ) {
       const file = await (handle as FileSystemFileHandle).getFile();
       results.push({ relPath: name, content: await file.text() });
@@ -346,7 +346,7 @@ export async function deleteScriptFromFolder(script: ScriptRecord): Promise<void
     const settings = await getSettingsLocal();
     if (settings.storageMode !== "folder") return;
     const base = scriptBaseFilename(script.title, script.id);
-    const relPaths = [`${base}.fountain`, `${base}.drisho.json`];
+    const relPaths = [`${base}.fountain`, `${base}.md`, `${base}.drisho.json`];
 
     const caps = detectStorageCapabilities();
     if (caps.capability === "electron" && window.drishoDesktop?.storage && settings.storageFolderPath) {
@@ -384,7 +384,9 @@ export async function deleteScriptFromFolder(script: ScriptRecord): Promise<void
 export async function reconcileFilesIntoLocalStore(
   files: readonly SerializedFolderFile[],
 ): Promise<{ imported: number; updated: number; staleCount: number }> {
-  const fountainFiles = files.filter((f) => f.relPath.endsWith(".fountain"));
+  const primaryFiles = files.filter(
+    (f) => f.relPath.endsWith(".fountain") || f.relPath.endsWith(".md"),
+  );
   const sidecarMap = new Map<string, string>();
   const snapshotMap = new Map<string, VersionRecord[]>();
 
@@ -410,8 +412,8 @@ export async function reconcileFilesIntoLocalStore(
   let updated = 0;
   let staleCount = 0;
 
-  for (const f of fountainFiles) {
-    const base = f.relPath.replace(/\.fountain$/, "");
+  for (const f of primaryFiles) {
+    const base = f.relPath.replace(/\.(fountain|md)$/, "");
     const sidecarText = sidecarMap.get(base);
     const parsed = deserializeScriptFromFiles({
       fountainText: f.content,
@@ -428,7 +430,7 @@ export async function reconcileFilesIntoLocalStore(
       imported += 1;
     } else if (!existing.dirty || parsed.sidecarStale) {
       const existingBundle = serializeScriptToFiles(existing, []);
-      if (existingBundle.fountainContent !== f.content) {
+      if (existingBundle.primaryContent !== f.content) {
         await saveScriptLocal({
           ...script,
           userId: existing.userId,
@@ -803,8 +805,8 @@ export async function buildEverythingZipPayload(): Promise<{
     });
     const folderPrefix = script.deletedAt ? "trash/" : "";
     entries.push({
-      name: `${folderPrefix}${bundle.fountainPath}`,
-      data: bundle.fountainContent,
+      name: `${folderPrefix}${bundle.primaryPath}`,
+      data: bundle.primaryContent,
     });
     entries.push({
       name: `${folderPrefix}${bundle.sidecarPath}`,

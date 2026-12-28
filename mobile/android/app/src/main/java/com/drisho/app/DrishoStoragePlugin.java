@@ -289,7 +289,7 @@ public class DrishoStoragePlugin extends Plugin {
         List<FileEntry> out = new ArrayList<>();
         String rootId = DocumentsContract.getTreeDocumentId(treeUri);
         for (ChildDoc child : listChildren(treeUri, rootId)) {
-            if (!child.isDirectory && (child.name.endsWith(".fountain") || child.name.endsWith(".drisho.json"))) {
+            if (!child.isDirectory && (child.name.endsWith(".fountain") || child.name.endsWith(".md") || child.name.endsWith(".drisho.json"))) {
                 Uri docUri = DocumentsContract.buildDocumentUriUsingTree(treeUri, child.docId);
                 out.add(new FileEntry(child.name, readDocumentText(docUri)));
             } else if (child.isDirectory && "snapshots".equals(child.name)) {

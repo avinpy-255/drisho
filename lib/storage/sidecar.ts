@@ -1,14 +1,17 @@
 import { exportToFountain, parseFountain } from "@/lib/export/fountain";
 import { normalizeDocument } from "@/lib/export/utils";
-import type {
-  GoogleDriveFileMeta,
-  LinkedGoogleDoc,
-  SceneMeta,
-  ScriptBlock,
-  ScriptDocument,
-  ScriptRecord,
-  SyncTarget,
-  VersionRecord,
+import { exportStoryToMarkdown, parseStoryMarkdown } from "@/lib/story/markdown";
+import {
+  getDocumentKind,
+  type DocumentKind,
+  type GoogleDriveFileMeta,
+  type LinkedGoogleDoc,
+  type SceneMeta,
+  type ScriptBlock,
+  type ScriptDocument,
+  type ScriptRecord,
+  type SyncTarget,
+  type VersionRecord,
 } from "@/lib/types";
 
 export interface DrishoSnapshotRef {
@@ -19,6 +22,7 @@ export interface DrishoSnapshotRef {
 
 export interface DrishoSidecar {
   schema: 1;
+  kind?: DocumentKind;
   id: string;
   title: string;
   revision: number;
@@ -29,6 +33,7 @@ export interface DrishoSidecar {
   linkedDoc?: LinkedGoogleDoc;
   driveMeta?: GoogleDriveFileMeta;
   sceneMeta?: Record<string, SceneMeta>;
+  chapterMeta?: Record<string, SceneMeta>;
   tiptap?: unknown;
   snapshots?: DrishoSnapshotRef[];
 }
@@ -39,8 +44,15 @@ export interface SerializedFolderFile {
 }
 
 export interface SerializedScriptBundle {
+  kind: DocumentKind;
   baseName: string;
+  /** Primary file path (`.fountain` for screenplays, `.md` for stories) */
+  primaryPath: string;
+  /** Primary file content (`.fountain` or `.md`) */
+  primaryContent: string;
+  /** Backwards-compatible alias for primaryPath */
   fountainPath: string;
+  /** Backwards-compatible alias for primaryContent */
   fountainContent: string;
   sidecarPath: string;
   sidecarContent: string;
@@ -163,20 +175,30 @@ function reconcileSceneMeta(
 }
 
 /**
- * Serializes a script + its snapshots into plain `.fountain`, `.drisho.json` sidecar,
- * and `snapshots/<base>/<id>.json` files. Never stores secrets or AI keys.
+ * Serializes a screenplay (`.fountain`) or story (`.md`) + its snapshots into plain files,
+ * `.drisho.json` sidecar, and `snapshots/<base>/<id>.json` files. Never stores secrets or AI keys.
  */
 export function serializeScriptToFiles(
   script: ScriptRecord,
   versions: readonly VersionRecord[] = [],
   options?: { author?: string },
 ): SerializedScriptBundle {
+  const kind = getDocumentKind(script);
   const baseName = scriptBaseFilename(script.title, script.id);
-  const normDoc = normalizeDocument(script.content);
-  const fountainContent = exportToFountain(normDoc, {
-    title: script.title,
-    author: options?.author,
-  });
+  const normDoc = normalizeDocument({ ...script.content, kind });
+  const primaryExt = kind === "story" ? "md" : "fountain";
+  const primaryPath = `${baseName}.${primaryExt}`;
+  const primaryContent =
+    kind === "story"
+      ? exportStoryToMarkdown(normDoc, {
+          title: script.title,
+          author: options?.author,
+          includeFrontmatter: true,
+        })
+      : exportToFountain(normDoc, {
+          title: script.title,
+          author: options?.author,
+        });
 
   const snapshotFiles: SerializedFolderFile[] = versions.slice(0, 50).map((v) => ({
     relPath: `snapshots/${baseName}/${v.id}.json`,
@@ -188,8 +210,11 @@ export function serializeScriptToFiles(
         createdAt: v.createdAt,
         content: normalizeDocument({
           schema: 1,
+          kind,
           blocks: v.content.blocks,
+          ...(v.content.storyBlocks ? { storyBlocks: v.content.storyBlocks } : {}),
           ...(v.content.sceneMeta ? { sceneMeta: v.content.sceneMeta } : {}),
+          ...(v.content.chapterMeta ? { chapterMeta: v.content.chapterMeta } : {}),
         }),
       },
       null,
@@ -199,6 +224,7 @@ export function serializeScriptToFiles(
 
   const sidecar: DrishoSidecar = {
     schema: 1,
+    kind,
     id: script.id,
     title: script.title.normalize("NFC"),
     revision: script.revision,
@@ -209,6 +235,7 @@ export function serializeScriptToFiles(
     ...(script.linkedDoc ? { linkedDoc: script.linkedDoc } : {}),
     ...(script.driveMeta ? { driveMeta: script.driveMeta } : {}),
     ...(normDoc.sceneMeta ? { sceneMeta: normDoc.sceneMeta } : {}),
+    ...(normDoc.chapterMeta ? { chapterMeta: normDoc.chapterMeta } : {}),
     ...(normDoc.tiptap !== undefined ? { tiptap: normDoc.tiptap } : {}),
     snapshots: versions.slice(0, 50).map((v) => ({
       id: v.id,
@@ -218,18 +245,61 @@ export function serializeScriptToFiles(
   };
 
   return {
+    kind,
     baseName,
-    fountainPath: `${baseName}.fountain`,
-    fountainContent,
+    primaryPath,
+    primaryContent,
+    fountainPath: primaryPath,
+    fountainContent: primaryContent,
     sidecarPath: `${baseName}.drisho.json`,
     sidecarContent: JSON.stringify(sidecar, null, 2),
     snapshotFiles,
   };
 }
 
+function storyBlocksMatchTiptap(
+  blocks: readonly { type: string; text: string }[],
+  tiptap: unknown,
+): boolean {
+  if (!tiptap || typeof tiptap !== "object") return false;
+  const doc = tiptap as { type?: unknown; content?: unknown[] };
+  if (doc.type !== "doc" || !Array.isArray(doc.content)) return false;
+
+  const nodes = doc.content.filter(
+    (n): n is { type?: string; content?: Array<{ text?: string }> } =>
+      Boolean(n && typeof n === "object"),
+  );
+  const nonEmptyBlocks = blocks.filter(
+    (b) => b.type !== "note" && (b.type === "sceneBreak" || b.text.trim().length > 0),
+  );
+  const nonEmptyNodes = nodes.filter((n) => {
+    if (n.type === "storyNote") return false;
+    if (n.type === "sceneBreak") return true;
+    const txt = (n.content ?? []).map((c) => c.text ?? "").join("").trim();
+    return txt.length > 0;
+  });
+
+  if (nonEmptyBlocks.length !== nonEmptyNodes.length) return false;
+  for (let i = 0; i < nonEmptyBlocks.length; i++) {
+    const b = nonEmptyBlocks[i];
+    const n = nonEmptyNodes[i];
+    if (b.type === "sceneBreak") {
+      if (n.type !== "sceneBreak") return false;
+      continue;
+    }
+    const nText = (n.content ?? [])
+      .map((c) => c.text ?? "")
+      .join("")
+      .normalize("NFC")
+      .trim();
+    if (b.text.normalize("NFC").trim() !== nText) return false;
+  }
+  return true;
+}
+
 /**
- * Reconstructs a ScriptRecord from `.fountain` (source of truth) + optional `.drisho.json` sidecar.
- * Works cleanly when the sidecar is missing or when `.fountain` was edited outside DRISHO.
+ * Reconstructs a ScriptRecord from `.fountain` or `.md` (source of truth) + optional `.drisho.json` sidecar.
+ * Works cleanly when the sidecar is missing or when the file was edited outside DRISHO.
  */
 export function deserializeScriptFromFiles(options: {
   fountainText: string;
@@ -238,15 +308,7 @@ export function deserializeScriptFromFiles(options: {
   fallbackId?: string;
   snapshots?: VersionRecord[];
 }): DeserializedScriptResult {
-  const parsed = parseFountain(options.fountainText);
   const now = new Date().toISOString();
-  const baseTitle = options.filename
-    ? options.filename
-        .replace(/\.fountain$/i, "")
-        .replace(/-[a-zA-Z0-9]{4,8}$/, "")
-        .replace(/-/g, " ")
-        .trim()
-    : undefined;
 
   let sidecar: Partial<DrishoSidecar> | null = null;
   if (options.sidecarText) {
@@ -260,12 +322,100 @@ export function deserializeScriptFromFiles(options: {
     }
   }
 
+  const isMarkdown =
+    Boolean(options.filename && /\.md$/i.test(options.filename)) ||
+    sidecar?.kind === "story";
+
+  if (isMarkdown) {
+    const parsed = parseStoryMarkdown(options.fountainText);
+    const baseTitle = options.filename
+      ? options.filename
+          .replace(/\.md$/i, "")
+          .replace(/-[a-zA-Z0-9]{4,8}$/, "")
+          .replace(/-/g, " ")
+          .trim()
+      : undefined;
+    const storyBlocks = parsed.document.storyBlocks ?? [];
+
+    if (!sidecar) {
+      const id =
+        options.fallbackId ||
+        `story-${Math.random().toString(36).slice(2, 10)}`;
+      return {
+        script: {
+          id,
+          userId: "local",
+          title: (parsed.title || baseTitle || "Untitled Story").normalize("NFC"),
+          kind: "story",
+          content: {
+            schema: 1,
+            kind: "story",
+            blocks: [],
+            storyBlocks,
+          },
+          revision: 1,
+          createdAt: now,
+          updatedAt: now,
+          deletedAt: null,
+          dirty: false,
+          sidecarStale: false,
+        },
+        snapshots: options.snapshots ?? [],
+        sidecarMissing: true,
+        sidecarStale: false,
+      };
+    }
+
+    const tiptapMatches = storyBlocksMatchTiptap(storyBlocks, sidecar.tiptap);
+    const sidecarStale = sidecar.tiptap !== undefined && !tiptapMatches;
+    const doc: ScriptDocument = {
+      schema: 1,
+      kind: "story",
+      blocks: [],
+      storyBlocks,
+      ...(tiptapMatches && sidecar.tiptap !== undefined ? { tiptap: sidecar.tiptap } : {}),
+      ...(sidecar.chapterMeta ? { chapterMeta: sidecar.chapterMeta } : {}),
+    };
+
+    return {
+      script: {
+        id: sidecar.id || options.fallbackId || `story-${Math.random().toString(36).slice(2, 10)}`,
+        userId: "local",
+        title: (parsed.title || sidecar.title || baseTitle || "Untitled Story").normalize("NFC"),
+        kind: "story",
+        content: doc,
+        revision: typeof sidecar.revision === "number" ? sidecar.revision : 1,
+        createdAt: sidecar.createdAt || now,
+        updatedAt: sidecar.updatedAt || now,
+        deletedAt: sidecar.deletedAt ?? null,
+        syncTarget: sidecar.syncTarget,
+        linkedDoc: sidecar.linkedDoc,
+        driveMeta: sidecar.driveMeta,
+        dirty: false,
+        sidecarStale,
+      },
+      snapshots: options.snapshots ?? [],
+      sidecarMissing: false,
+      sidecarStale,
+    };
+  }
+
+  const parsed = parseFountain(options.fountainText);
+  const baseTitle = options.filename
+    ? options.filename
+        .replace(/\.fountain$/i, "")
+        .replace(/-[a-zA-Z0-9]{4,8}$/, "")
+        .replace(/-/g, " ")
+        .trim()
+    : undefined;
+
   if (!sidecar) {
     const id =
       options.fallbackId ||
       `fountain-${Math.random().toString(36).slice(2, 10)}`;
     const document: ScriptDocument = {
       schema: 1,
+      kind: "screenplay",
       blocks:
         parsed.document.blocks.length > 0
           ? parsed.document.blocks
@@ -276,6 +426,7 @@ export function deserializeScriptFromFiles(options: {
         id,
         userId: "local",
         title: (parsed.title || baseTitle || "Untitled").normalize("NFC"),
+        kind: "screenplay",
         content: document,
         revision: 1,
         createdAt: now,
@@ -305,6 +456,7 @@ export function deserializeScriptFromFiles(options: {
 
   const doc: ScriptDocument = {
     schema: 1,
+    kind: "screenplay",
     blocks: fountainBlocks,
     ...(tiptapMatches && sidecar.tiptap !== undefined ? { tiptap: sidecar.tiptap } : {}),
     ...(sceneMeta ? { sceneMeta } : {}),
@@ -315,6 +467,7 @@ export function deserializeScriptFromFiles(options: {
       id: sidecar.id || options.fallbackId || `fountain-${Math.random().toString(36).slice(2, 10)}`,
       userId: "local",
       title: (parsed.title || sidecar.title || baseTitle || "Untitled").normalize("NFC"),
+      kind: "screenplay",
       content: doc,
       revision: typeof sidecar.revision === "number" ? sidecar.revision : 1,
       createdAt: sidecar.createdAt || now,

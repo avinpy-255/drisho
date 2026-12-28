@@ -1,4 +1,4 @@
-import type { SceneMeta, ScriptBlock, ScriptDocument } from "@/lib/types";
+import { getDocumentKind, type SceneMeta, type ScriptBlock, type ScriptDocument, type StoryBlock } from "@/lib/types";
 
 export function formatExportFilename(title: string, ext: string, date = new Date()): string {
   const yyyy = date.getFullYear();
@@ -29,17 +29,44 @@ function normalizeSceneMeta(
   return Object.keys(out).length > 0 ? out : undefined;
 }
 
+function normalizeStoryBlocks(
+  storyBlocks: readonly StoryBlock[] | undefined,
+): StoryBlock[] | undefined {
+  if (!storyBlocks) return undefined;
+  return storyBlocks.map((b) => ({
+    id: b.id,
+    type: b.type,
+    text: b.text.normalize("NFC"),
+    ...(b.runs && b.runs.length > 0
+      ? {
+          runs: b.runs.map((r) => ({
+            text: r.text.normalize("NFC"),
+            ...(r.bold ? { bold: true } : {}),
+            ...(r.italic ? { italic: true } : {}),
+            ...(r.roman ? { roman: r.roman } : {}),
+          })),
+        }
+      : {}),
+  }));
+}
+
 export function normalizeDocument(doc: ScriptDocument): ScriptDocument {
+  const kind = getDocumentKind({ content: doc });
   const normalizedMeta = normalizeSceneMeta(doc.sceneMeta);
+  const normalizedChapterMeta = normalizeSceneMeta(doc.chapterMeta);
+  const normalizedStoryBlocks = normalizeStoryBlocks(doc.storyBlocks);
   return {
     schema: 1,
+    kind,
     blocks: doc.blocks.map((b) => ({
       id: b.id,
       type: b.type,
       text: b.text.normalize("NFC"),
     })),
+    ...(normalizedStoryBlocks !== undefined ? { storyBlocks: normalizedStoryBlocks } : {}),
     ...(doc.tiptap !== undefined ? { tiptap: doc.tiptap } : {}),
     ...(normalizedMeta !== undefined ? { sceneMeta: normalizedMeta } : {}),
+    ...(normalizedChapterMeta !== undefined ? { chapterMeta: normalizedChapterMeta } : {}),
   };
 }
 

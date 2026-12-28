@@ -2,9 +2,11 @@ import { normalizeDocument } from "@/lib/export/utils";
 import { recordLastSavedAt, syncScriptToFolder } from "@/lib/storage/folderStorage";
 import {
   DEFAULT_SETTINGS,
+  getDocumentKind,
   normalizeThemeMode,
   type AppSettings,
   type DictionaryEntry,
+  type DocumentKind,
   type ScriptDocument,
   type ScriptRecord,
   type SyncStatus,
@@ -45,23 +47,28 @@ function stripTiptapForSync(doc: ScriptDocument): ScriptDocument {
   const norm = normalizeDocument(doc);
   return {
     schema: 1,
+    kind: getDocumentKind({ content: norm }),
     blocks: norm.blocks,
+    ...(norm.storyBlocks !== undefined ? { storyBlocks: norm.storyBlocks } : {}),
     ...(norm.sceneMeta !== undefined ? { sceneMeta: norm.sceneMeta } : {}),
+    ...(norm.chapterMeta !== undefined ? { chapterMeta: norm.chapterMeta } : {}),
   };
 }
 
 /**
- * Saves a script to IndexedDB immediately (marks dirty for remote sync).
+ * Saves a script or story to IndexedDB immediately (marks dirty for remote sync).
  */
 export async function saveLocalDraft(
   script: ScriptRecord,
   content: ScriptDocument,
   title?: string,
 ): Promise<ScriptRecord> {
+  const kind = getDocumentKind(script);
   const updated: ScriptRecord = {
     ...script,
+    kind,
     title: (title ?? script.title).normalize("NFC"),
-    content: normalizeDocument(content),
+    content: normalizeDocument({ ...content, kind }),
     updatedAt: new Date().toISOString(),
     dirty: true,
   };
@@ -162,12 +169,13 @@ export async function syncScriptWithServer(script: ScriptRecord): Promise<SyncRe
   }
 
   const payloadContent = stripTiptapForSync(script.content);
+  const kind = getDocumentKind(script);
   const now = new Date().toISOString();
 
   // Check if script already exists on server
   const { data: existingRemote, error: fetchErr } = await supabase
     .from("scripts")
-    .select("id, user_id, title, content, revision, created_at, updated_at, deleted_at")
+    .select("id, user_id, title, kind, content, revision, created_at, updated_at, deleted_at")
     .eq("id", script.id)
     .maybeSingle();
 
@@ -182,6 +190,7 @@ export async function syncScriptWithServer(script: ScriptRecord): Promise<SyncRe
         id: script.id,
         user_id: user.id,
         title: script.title,
+        kind,
         content: payloadContent,
         revision: script.revision,
         created_at: script.createdAt,
@@ -197,6 +206,7 @@ export async function syncScriptWithServer(script: ScriptRecord): Promise<SyncRe
 
     const synced: ScriptRecord = {
       ...script,
+      kind,
       userId: user.id,
       revision: inserted.revision,
       updatedAt: inserted.updated_at,
@@ -211,6 +221,7 @@ export async function syncScriptWithServer(script: ScriptRecord): Promise<SyncRe
     .from("scripts")
     .update({
       title: script.title,
+      kind,
       content: payloadContent,
       revision: script.revision + 1,
       updated_at: now,
@@ -228,6 +239,7 @@ export async function syncScriptWithServer(script: ScriptRecord): Promise<SyncRe
   if (updated) {
     const synced: ScriptRecord = {
       ...script,
+      kind,
       userId: user.id,
       revision: updated.revision,
       updatedAt: updated.updated_at,
@@ -243,6 +255,7 @@ export async function syncScriptWithServer(script: ScriptRecord): Promise<SyncRe
     id: generateUuid(),
     userId: user.id,
     title: `${script.title} (Conflict)`,
+    kind,
     content: script.content,
     revision: 1,
     createdAt: now,
@@ -259,6 +272,7 @@ export async function syncScriptWithServer(script: ScriptRecord): Promise<SyncRe
     id: conflictCopy.id,
     user_id: user.id,
     title: conflictCopy.title,
+    kind,
     content: stripTiptapForSync(conflictCopy.content),
     revision: 1,
     created_at: conflictCopy.createdAt,
@@ -267,10 +281,13 @@ export async function syncScriptWithServer(script: ScriptRecord): Promise<SyncRe
   });
 
   // Refresh original script ID with remote version
+  const remoteKind: DocumentKind =
+    existingRemote.kind === "story" ? "story" : "screenplay";
   const refreshedOriginal: ScriptRecord = {
     id: existingRemote.id,
     userId: existingRemote.user_id,
     title: existingRemote.title,
+    kind: remoteKind,
     content: existingRemote.content as ScriptDocument,
     revision: existingRemote.revision,
     createdAt: existingRemote.created_at,
@@ -326,18 +343,23 @@ export async function syncAllWithServer(): Promise<{
   // 2. Pull remote scripts and merge into IndexedDB
   const { data: remoteScripts, error } = await supabase
     .from("scripts")
-    .select("id, user_id, title, content, revision, created_at, updated_at, deleted_at")
+    .select("id, user_id, title, kind, content, revision, created_at, updated_at, deleted_at")
     .order("updated_at", { ascending: false });
 
   if (!error && remoteScripts) {
     for (const r of remoteScripts) {
       const existing = await getScriptLocal(r.id);
       if (!existing || (!existing.dirty && r.revision >= existing.revision)) {
+        const remoteKind: DocumentKind =
+          r.kind === "story" || (r.content as ScriptDocument)?.kind === "story"
+            ? "story"
+            : "screenplay";
         await saveScriptLocal({
           id: r.id,
           userId: r.user_id,
           title: r.title,
-          content: r.content as ScriptDocument,
+          kind: remoteKind,
+          content: { ...(r.content as ScriptDocument), kind: remoteKind },
           revision: r.revision,
           createdAt: r.created_at,
           updatedAt: r.updated_at,
