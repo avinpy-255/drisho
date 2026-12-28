@@ -91,6 +91,7 @@ import { ChapterNavigator } from "./ChapterNavigator";
 import { DrishoMark } from "./DrishoLogo";
 import { FindReplaceBar } from "./FindReplaceBar";
 import { ModeSwitch } from "./ModeSwitch";
+import { SendToDocsModal } from "./SendToDocsModal";
 import { StorageStatusBadge } from "./StorageStatusBadge";
 import { StoryPrintView } from "./StoryPrintView";
 import { StoryStatsModal } from "./StoryStatsModal";
@@ -136,6 +137,7 @@ export function StoryEditor({ storyId }: { storyId: string }) {
   const [versionsOpen, setVersionsOpen] = useState(false);
   const [findOpen, setFindOpen] = useState(false);
   const [exportOpen, setExportOpen] = useState(false);
+  const [docsModalOpen, setDocsModalOpen] = useState(false);
   const [switchingMode, setSwitchingMode] = useState(false);
   const [wordsWrittenToday, setWordsWrittenToday] = useState(0);
 
@@ -754,6 +756,16 @@ export function StoryEditor({ storyId }: { storyId: string }) {
                   >
                     Plain Text (.txt)
                   </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setExportOpen(false);
+                      void saveImmediately().then(() => setDocsModalOpen(true));
+                    }}
+                    className="w-full text-left px-3 py-2 rounded-lg hover:bg-[var(--bg-subtle)] border-t border-[var(--border-color)] mt-1 pt-2"
+                  >
+                    Send to Google Docs
+                  </button>
                 </div>
               )}
             </div>
@@ -1040,6 +1052,17 @@ export function StoryEditor({ storyId }: { storyId: string }) {
         onSaveSnapshot={handleSaveSnapshot}
         onRestoreVersion={handleRestoreVersion}
         onRestoreSingleChapter={handleRestoreSingleChapter}
+      />
+
+      <SendToDocsModal
+        open={docsModalOpen}
+        script={storyRef.current}
+        settings={settings}
+        onClose={() => setDocsModalOpen(false)}
+        onSent={async () => {
+          const refreshed = await getScriptLocal(storyId);
+          if (refreshed) storyRef.current = refreshed;
+        }}
       />
     </div>
   );

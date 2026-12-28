@@ -7,9 +7,10 @@ import {
   saveScriptLocal,
   setStorageMeta,
 } from "@/lib/sync/idb";
-import type { ElementType, ScriptDocument, ScriptRecord } from "@/lib/types";
+import { getDocumentKind, type ElementType, type ScriptDocument, type ScriptRecord } from "@/lib/types";
 import { getValidGoogleToken } from "./auth";
 import { ensureDrishoDriveFolders } from "./driveClient";
+import { buildStoryGoogleDocsRequests } from "./storyDocsExport";
 
 const DRIVE_FILES_API = "https://www.googleapis.com/drive/v3/files";
 const DOCS_API = "https://docs.googleapis.com/v1/documents";
@@ -376,14 +377,23 @@ export async function sendScriptToGoogleDocs(
     docId = created.id;
   }
 
-  const requests = buildGoogleDocsRequests(script.content, {
-    title: script.title,
-    author,
-    includeTitlePage: options.includeTitlePage,
-    includeSceneNumbers: options.includeSceneNumbers,
-    fontSizePt,
-    existingEndIndex,
-  });
+  const requests =
+    getDocumentKind(script) === "story"
+      ? buildStoryGoogleDocsRequests(script.content, {
+          title: script.title,
+          author,
+          includeTitlePage: options.includeTitlePage,
+          fontSizePt,
+          existingEndIndex,
+        })
+      : buildGoogleDocsRequests(script.content, {
+          title: script.title,
+          author,
+          includeTitlePage: options.includeTitlePage,
+          includeSceneNumbers: options.includeSceneNumbers,
+          fontSizePt,
+          existingEndIndex,
+        });
 
   if (requests.length > 0) {
     await docsFetch(
