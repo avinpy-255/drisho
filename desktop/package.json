@@ -12,7 +12,9 @@
     "build:mac": "electron-builder --mac --universal --publish never",
     "build:linux": "electron-builder --linux AppImage --x64 --publish never"
   },
-  "dependencies": {},
+  "dependencies": {
+    "electron-updater": "^6.6.2"
+  },
   "devDependencies": {
     "electron": "^35.1.5",
     "electron-builder": "^26.0.12"
@@ -21,6 +23,13 @@
     "appId": "com.drisho.desktop",
     "productName": "DRISHO",
     "copyright": "Copyright © 2026 DRISHO Contributors (MIT)",
+    "publish": [
+      {
+        "provider": "github",
+        "owner": "avinpy-255",
+        "repo": "drisho"
+      }
+    ],
     "directories": {
       "output": "dist",
       "buildResources": "build"

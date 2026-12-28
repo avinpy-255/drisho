@@ -1,0 +1,55 @@
+name: Release Checksums & Signed Manifest
+
+on:
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Release tag (e.g. v0.3.0)"
+        required: true
+        type: string
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: write
+
+jobs:
+  verify-and-manifest:
+    name: Verify Build & Publish Signed latest.json
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Run checks (lint, typecheck, tests)
+        run: npm run check
+
+      - name: Build web app
+        run: npm run build
+
+      - name: Download release assets and generate SHA256SUMS.txt + signed latest.json
+        env:
+          GH_TOKEN: ${{ github.token }}
+          ED25519_PRIVATE_KEY_PEM: ${{ secrets.ED25519_PRIVATE_KEY_PEM }}
+          MIN_NATIVE_VERSION: ${{ vars.MIN_NATIVE_VERSION || '0.2.0' }}
+          ANDROID_VERSION_CODE: ${{ vars.ANDROID_VERSION_CODE || '1' }}
+        run: |
+          TAG="${{ inputs.tag || github.ref_name }}"
+          VER="${TAG#v}"
+          mkdir -p release-assets
+          gh release download "$TAG" --dir release-assets --pattern "*.exe" --pattern "*.dmg" --pattern "*.AppImage" --pattern "*.apk" || true
+          node scripts/generate-release-manifest.mjs \
+            --dir release-assets \
+            --version "$VER" \
+            --base-url "https://github.com/${{ github.repository }}/releases/download/${TAG}"
+          ls -lh release-assets/
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            gh release upload "$TAG" release-assets/SHA256SUMS.txt release-assets/latest.json --clobber
+          fi

@@ -62,6 +62,19 @@ function buildMenu() {
         isMac ? { role: "close" } : { role: "quit" },
       ],
     },
+    {
+      label: "Mode",
+      submenu: [
+        {
+          label: "Script Mode",
+          click: () => mainWindow?.loadURL(`${APP_URL}/script`),
+        },
+        {
+          label: "Story Mode",
+          click: () => mainWindow?.loadURL(`${APP_URL}/story`),
+        },
+      ],
+    },
     { role: "editMenu" },
     {
       label: "View",
@@ -77,6 +90,11 @@ function buildMenu() {
       label: "Help",
       submenu: [
         {
+          label: "Check for Updates",
+          click: () => checkDesktopUpdates(true),
+        },
+        { type: "separator" },
+        {
           label: "DRISHO Website & Downloads",
           click: () => shell.openExternal(WEBSITE_URL),
         },
@@ -88,6 +106,33 @@ function buildMenu() {
     },
   ];
   Menu.setApplicationMenu(Menu.buildFromTemplate(template));
+}
+
+function checkDesktopUpdates(interactive = false) {
+  if (!app.isPackaged) {
+    if (interactive && mainWindow) {
+      void dialog.showMessageBox(mainWindow, {
+        type: "info",
+        title: "Updates",
+        message: `DRISHO v${app.getVersion()} (development build)`,
+        detail: "Auto-updates run in packaged NSIS and AppImage releases.",
+      });
+    }
+    return;
+  }
+  // macOS updates remain manual until signed/notarised with an Apple Developer account.
+  if (process.platform === "darwin") {
+    if (interactive) void shell.openExternal(`${WEBSITE_URL}/changelog`);
+    return;
+  }
+  try {
+    const { autoUpdater } = require("electron-updater");
+    autoUpdater.autoDownload = true;
+    autoUpdater.autoInstallOnAppQuit = true;
+    autoUpdater.checkForUpdatesAndNotify().catch(() => {});
+  } catch {
+    if (interactive) void shell.openExternal(`${WEBSITE_URL}/changelog`);
+  }
 }
 
 function createWindow() {

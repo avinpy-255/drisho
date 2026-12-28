@@ -17,7 +17,13 @@ self.addEventListener("install", (event) => {
   event.waitUntil(
     caches.open(CACHE_NAME).then((cache) => cache.addAll(APP_SHELL)).catch(() => {}),
   );
-  self.skipWaiting();
+  // Do not force skipWaiting() mid-edit; wait for explicit user reload prompt.
+});
+
+self.addEventListener("message", (event) => {
+  if (event.data && event.data.type === "SKIP_WAITING") {
+    self.skipWaiting();
+  }
 });
 
 self.addEventListener("activate", (event) => {
@@ -42,7 +48,7 @@ self.addEventListener("fetch", (event) => {
       fetch(req)
         .then((res) => {
           const clone = res.clone();
-          caches.open(CACHE_NAME).then((cache) => cache.put(req, clone)).catch(() => {});
+          caches.open(CACHE_NAME).then((cache) => cache.put(req, clone)).catch(() => { });
           return res;
         })
         .catch(async () => {
@@ -61,7 +67,7 @@ self.addEventListener("fetch", (event) => {
         .then((res) => {
           if (res.ok || res.type === "opaque") {
             const clone = res.clone();
-            caches.open(CACHE_NAME).then((cache) => cache.put(req, clone)).catch(() => {});
+            caches.open(CACHE_NAME).then((cache) => cache.put(req, clone)).catch(() => { });
           }
           return res;
         })

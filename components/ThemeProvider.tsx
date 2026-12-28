@@ -4,6 +4,7 @@ import React, { useEffect, useState } from "react";
 import { getSettingsLocal, pullSettingsRemote } from "@/lib/sync";
 import { applyThemeToDom } from "@/lib/theme";
 import { SplashScreen } from "./SplashScreen";
+import { UpdateBanner } from "./UpdateBanner";
 
 export function ThemeAndPwaBoot({ children }: { children: React.ReactNode }) {
   const [reducedMotion, setReducedMotion] = useState(false);
@@ -55,6 +56,7 @@ export function ThemeAndPwaBoot({ children }: { children: React.ReactNode }) {
     <>
       <SplashScreen reducedMotion={reducedMotion} />
       {children}
+      <UpdateBanner />
     </>
   );
 }

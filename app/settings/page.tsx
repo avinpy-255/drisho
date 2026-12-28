@@ -25,6 +25,7 @@ import {
   InstallAppButton,
 } from "@/components/InstallAppButton";
 import { triggerSplashReplay } from "@/components/SplashScreen";
+import { UpdatesSettingsCard } from "@/components/UpdatesSettingsCard";
 import { formatExportFilename, triggerDownload } from "@/lib/export";
 import {
   AI_PROVIDER_META,
@@ -1126,6 +1127,8 @@ export default function SettingsPage() {
             </Link>
           </div>
         </section>
+
+        <UpdatesSettingsCard settings={settings} onUpdateSettings={updateSettings} />
       </main>
 
       <OnboardingWizard
