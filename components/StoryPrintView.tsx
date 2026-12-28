@@ -19,7 +19,7 @@ export function StoryPrintView({
   showBrandHeader = true,
 }: StoryPrintViewProps) {
   const blocks = doc.storyBlocks ?? [];
-  let chapterSeen = false;
+  const firstChapterId = blocks.find((b) => b.type === "chapter")?.id;
 
   return (
     <div className="story-print-root">
@@ -57,8 +57,7 @@ export function StoryPrintView({
           );
         }
         if (block.type === "chapter") {
-          const isFirst = !chapterSeen;
-          chapterSeen = true;
+          const isFirst = block.id === firstChapterId;
           return (
             <h1
               key={block.id}
@@ -99,3 +98,4 @@ export function StoryPrintView({
     </div>
   );
 }
+

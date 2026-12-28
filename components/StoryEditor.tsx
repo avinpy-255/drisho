@@ -138,6 +138,7 @@ export function StoryEditor({ storyId }: { storyId: string }) {
   const [findOpen, setFindOpen] = useState(false);
   const [exportOpen, setExportOpen] = useState(false);
   const [docsModalOpen, setDocsModalOpen] = useState(false);
+  const [loadedStoryState, setLoadedStoryState] = useState<ScriptRecord | null>(null);
   const [switchingMode, setSwitchingMode] = useState(false);
   const [wordsWrittenToday, setWordsWrittenToday] = useState(0);
 
@@ -146,7 +147,7 @@ export function StoryEditor({ storyId }: { storyId: string }) {
   const chapterMetaRef = useRef<Record<string, SceneMeta>>({});
   const editorRef = useRef<Editor | null>(null);
   const localSaveTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const lastVersionTimeRef = useRef<number>(Date.now());
+  const lastVersionTimeRef = useRef<number>(0);
   const baselineWordsRef = useRef<number | null>(null);
   const dailyBaseRef = useRef<number>(0);
 
@@ -159,10 +160,13 @@ export function StoryEditor({ storyId }: { storyId: string }) {
     onSuggestionChange: (next) => setSuggestion(next),
   });
 
-  const controllerStore = useMemo<StoryControllerStore>(
-    () => ({ get: () => controllerRef.current }),
-    [],
-  );
+  const [controllerStore] = useState<StoryControllerStore>(() => ({
+    get: () => controllerRef.current,
+  }));
+
+  useEffect(() => {
+    lastVersionTimeRef.current = Date.now();
+  }, []);
 
   useEffect(() => {
     controllerRef.current.language = language;
@@ -368,6 +372,7 @@ export function StoryEditor({ storyId }: { storyId: string }) {
       }
 
       storyRef.current = loaded;
+      setLoadedStoryState(loaded);
       titleRef.current = loaded.title;
       chapterMetaRef.current = loaded.content.chapterMeta ?? {};
       setTitle(loaded.title);
@@ -1056,12 +1061,15 @@ export function StoryEditor({ storyId }: { storyId: string }) {
 
       <SendToDocsModal
         open={docsModalOpen}
-        script={storyRef.current}
+        script={loadedStoryState}
         settings={settings}
         onClose={() => setDocsModalOpen(false)}
         onSent={async () => {
           const refreshed = await getScriptLocal(storyId);
-          if (refreshed) storyRef.current = refreshed;
+          if (refreshed) {
+            storyRef.current = refreshed;
+            setLoadedStoryState(refreshed);
+          }
         }}
       />
     </div>

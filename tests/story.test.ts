@@ -1,0 +1,199 @@
+import { describe, expect, it } from "vitest";
+import { buildStoryGoogleDocsRequests } from "@/lib/google/storyDocsExport";
+import { deserializeScriptFromFiles, serializeScriptToFiles } from "@/lib/storage/sidecar";
+import {
+  computeDailyGoalProgress,
+  computeStoryStats,
+  countWords,
+  estimateReadingTimeMinutes,
+  extractChapters,
+  reorderStoryChapters,
+  restoreSingleChapter,
+} from "@/lib/story/helpers";
+import {
+  exportStoryToMarkdown,
+  exportStoryToTxt,
+  parseStoryMarkdown,
+} from "@/lib/story/markdown";
+import { getDocumentKind, type ScriptDocument, type ScriptRecord } from "@/lib/types";
+
+describe("document kind & story mode core", () => {
+  it("defaults legacy documents without kind to screenplay", () => {
+    expect(getDocumentKind(undefined)).toBe("screenplay");
+    expect(getDocumentKind({})).toBe("screenplay");
+    expect(getDocumentKind({ kind: "story" })).toBe("story");
+    expect(getDocumentKind({ content: { kind: "story" } })).toBe("story");
+  });
+
+  it("counts Bengali and English words accurately and estimates reading time", () => {
+    expect(countWords("")).toBe(0);
+    expect(countWords("   । , !  ")).toBe(0);
+    expect(countWords("আমি ভালো আছি। বৃষ্টি পড়ছে!")).toBe(5);
+    expect(countWords("Chapter One: Rain in Kolkata — 2026")).toBe(6);
+
+    expect(estimateReadingTimeMinutes(0, 180)).toBe(0);
+    expect(estimateReadingTimeMinutes(180, 180)).toBe(1);
+    expect(estimateReadingTimeMinutes(361, 180)).toBe(3);
+    expect(estimateReadingTimeMinutes(400, 200)).toBe(2);
+  });
+
+  it("computes story stats, chapter outline, and daily word goal progress", () => {
+    const doc: ScriptDocument = {
+      schema: 1,
+      kind: "story",
+      blocks: [],
+      storyBlocks: [
+        { id: "c1", type: "chapter", text: "প্রথম অধ্যায়" },
+        { id: "p1", type: "paragraph", text: "আকাশ কালো হয়ে এলো।" },
+        { id: "n1", type: "note", text: "এই নোটটি গোপন ও গণনায় আসবে না" },
+        { id: "b1", type: "sceneBreak", text: "" },
+        { id: "c2", type: "chapter", text: "দ্বিতীয় অধ্যায়" },
+        { id: "q1", type: "blockquote", text: "পুরনো চিঠি ফিরে এলো।" },
+      ],
+    };
+
+    const stats = computeStoryStats(doc, 180);
+    expect(stats.chapterCount).toBe(2);
+    expect(stats.paragraphCount).toBe(2);
+    expect(stats.wordCount).toBe(12); // excludes note & sceneBreak
+    expect(stats.readingTimeMinutes).toBe(1);
+
+    const chapters = extractChapters(doc);
+    expect(chapters).toHaveLength(2);
+    expect(chapters[0].title).toBe("প্রথম অধ্যায়");
+    expect(chapters[1].index).toBe(2);
+
+    const progress = computeDailyGoalProgress(250, 500);
+    expect(progress.percent).toBe(50);
+    expect(progress.remaining).toBe(250);
+    expect(progress.reached).toBe(false);
+  });
+
+  it("reorders chapters and restores a single chapter from snapshot", () => {
+    const blocks = [
+      { id: "c1", type: "chapter" as const, text: "Ch 1" },
+      { id: "p1", type: "paragraph" as const, text: "Old one" },
+      { id: "c2", type: "chapter" as const, text: "Ch 2" },
+      { id: "p2", type: "paragraph" as const, text: "Second" },
+    ];
+
+    const reordered = reorderStoryChapters(blocks, "c2", "c1");
+    expect(reordered.map((b) => b.id)).toEqual(["c2", "p2", "c1", "p1"]);
+
+    const snapshotBlocks = [
+      { id: "c1", type: "chapter" as const, text: "Ch 1" },
+      { id: "p1", type: "paragraph" as const, text: "Original snapshot text" },
+    ];
+    const restored = restoreSingleChapter(blocks, snapshotBlocks, "c1");
+    expect(restored?.find((b) => b.id === "p1")?.text).toBe("Original snapshot text");
+    expect(restored?.find((b) => b.id === "p2")?.text).toBe("Second");
+  });
+
+  it("exports and parses story Markdown and TXT while excluding private notes", () => {
+    const doc: ScriptDocument = {
+      schema: 1,
+      kind: "story",
+      blocks: [],
+      storyBlocks: [
+        { id: "c1", type: "chapter", text: "বৃষ্টির সন্ধ্যা" },
+        { id: "p1", type: "paragraph", text: "চায়ের দোকানে আলো জ্বলছে।" },
+        { id: "q1", type: "blockquote", text: "ফিরে এসো।" },
+        { id: "b1", type: "sceneBreak", text: "" },
+        { id: "n1", type: "note", text: "SECRET_PRIVATE_NOTE" },
+        { id: "p2", type: "paragraph", text: "রাত বাড়ছে।" },
+      ],
+    };
+
+    const md = exportStoryToMarkdown(doc, {
+      title: "বৃষ্টির সন্ধ্যা",
+      author: "Avin",
+      includeFrontmatter: true,
+    });
+    expect(md).toContain("kind: story");
+    expect(md).toContain("# বৃষ্টির সন্ধ্যা");
+    expect(md).toContain("> ফিরে এসো।");
+    expect(md).toContain("\n---\n");
+    expect(md).not.toContain("SECRET_PRIVATE_NOTE");
+
+    const parsed = parseStoryMarkdown(md);
+    expect(parsed.title).toBe("বৃষ্টির সন্ধ্যা");
+    expect(parsed.author).toBe("Avin");
+    expect(parsed.document.kind).toBe("story");
+    expect(parsed.document.storyBlocks?.map((b) => b.type)).toEqual([
+      "chapter",
+      "paragraph",
+      "blockquote",
+      "sceneBreak",
+      "paragraph",
+    ]);
+
+    const txt = exportStoryToTxt(doc, { title: "বৃষ্টির সন্ধ্যা" });
+    expect(txt).toContain("* * *");
+    expect(txt).not.toContain("SECRET_PRIVATE_NOTE");
+  });
+
+  it("round-trips .md and .drisho.json sidecar bundles with kind: story", () => {
+    const story: ScriptRecord = {
+      id: "story-abcd1234",
+      userId: "local",
+      title: "গল্পের খাতা",
+      kind: "story",
+      revision: 2,
+      createdAt: "2026-12-28T10:00:00.000Z",
+      updatedAt: "2026-12-28T12:00:00.000Z",
+      deletedAt: null,
+      content: {
+        schema: 1,
+        kind: "story",
+        blocks: [],
+        storyBlocks: [
+          { id: "c1", type: "chapter", text: "শুরু" },
+          { id: "p1", type: "paragraph", text: "একদা এক সময়ে।" },
+        ],
+        chapterMeta: {
+          c1: { status: "done", color: "emerald", summary: "Opening" },
+        },
+      },
+    };
+
+    const bundle = serializeScriptToFiles(story, []);
+    expect(bundle.kind).toBe("story");
+    expect(bundle.primaryPath.endsWith(".md")).toBe(true);
+    expect(bundle.sidecarContent).toContain('"kind": "story"');
+
+    const decoded = deserializeScriptFromFiles({
+      fountainText: bundle.primaryContent,
+      sidecarText: bundle.sidecarContent,
+      filename: bundle.primaryPath,
+    });
+
+    expect(decoded.script.kind).toBe("story");
+    expect(decoded.script.title).toBe("গল্পের খাতা");
+    expect(decoded.script.content.chapterMeta?.c1?.summary).toBe("Opening");
+    expect(decoded.sidecarMissing).toBe(false);
+  });
+
+  it("builds Google Docs requests mapping chapters to HEADING_1 and omitting notes", () => {
+    const doc: ScriptDocument = {
+      schema: 1,
+      kind: "story",
+      blocks: [],
+      storyBlocks: [
+        { id: "c1", type: "chapter", text: "প্রথম অধ্যায়" },
+        { id: "n1", type: "note", text: "DO_NOT_EXPORT" },
+        { id: "p1", type: "paragraph", text: "গল্পের প্রথম লাইন।" },
+      ],
+    };
+
+    const reqs = buildStoryGoogleDocsRequests(doc, {
+      title: "My Story",
+      includeTitlePage: false,
+    });
+
+    const json = JSON.stringify(reqs);
+    expect(json).toContain("HEADING_1");
+    expect(json).toContain("Noto Serif Bengali");
+    expect(json).not.toContain("DO_NOT_EXPORT");
+  });
+});
+
