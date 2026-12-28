@@ -2,6 +2,7 @@
 
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { EditorContent, useEditor } from "@tiptap/react";
 import type { Editor } from "@tiptap/core";
 import StarterKit from "@tiptap/starter-kit";
@@ -94,7 +95,9 @@ import { CorkboardPanel } from "./CorkboardPanel";
 import { DrishoMark } from "./DrishoLogo";
 import { FindReplaceBar } from "./FindReplaceBar";
 import { MobileToolbar } from "./MobileToolbar";
+import { ModeSwitch } from "./ModeSwitch";
 import { PrintView } from "./PrintView";
+import { applyDocumentTitleForMode, persistLastMode, resolveModeSwitchHref } from "@/lib/mode";
 import { QuickGuideModal } from "./QuickGuideModal";
 import { SceneNavigator } from "./SceneNavigator";
 import { ScriptStatsModal } from "./ScriptStatsModal";
@@ -116,6 +119,7 @@ interface ScreenplayEditorProps {
 }
 
 export function ScreenplayEditor({ scriptId }: ScreenplayEditorProps) {
+  const router = useRouter();
   const [notFound, setNotFound] = useState(false);
   const [title, setTitle] = useState("Untitled");
   const [settings, setSettings] = useState<AppSettings>(DEFAULT_SETTINGS);
@@ -343,6 +347,19 @@ export function ScreenplayEditor({ scriptId }: ScreenplayEditorProps) {
     [runCloudSync],
   );
 
+  const handleSwitchToStoryMode = useCallback(async () => {
+    await performSaveAndSync(false);
+    const targetHref = await resolveModeSwitchHref("story", {
+      currentMode: "script",
+      currentDocId: scriptId,
+    });
+    router.push(targetHref);
+  }, [performSaveAndSync, router, scriptId]);
+
+  useEffect(() => {
+    applyDocumentTitleForMode("script", title);
+  }, [title]);
+
   useEffect(() => {
     controllerRef.current.onShortcutAction = (action) => {
       if (action === "toggle_lang") {
@@ -359,9 +376,11 @@ export function ScreenplayEditor({ scriptId }: ScreenplayEditorProps) {
         toggleFocusMode();
       } else if (action === "corkboard") {
         setCorkboardOpen((v) => !v);
+      } else if (action === "switch_mode") {
+        void handleSwitchToStoryMode();
       }
     };
-  }, [handlePrintPdf, performSaveAndSync, toggleFocusMode]);
+  }, [handlePrintPdf, handleSwitchToStoryMode, performSaveAndSync, toggleFocusMode]);
 
   const editor = useEditor({
     immediatelyRender: false,
@@ -485,6 +504,7 @@ export function ScreenplayEditor({ scriptId }: ScreenplayEditorProps) {
       setCurrentDoc(loadedScript.content);
       setSyncTarget(loadedScript.syncTarget);
       setSidecarStale(Boolean(loadedScript.sidecarStale));
+      void persistLastMode("script", loadedScript.id);
       setSyncStatus(
         typeof navigator !== "undefined" && !navigator.onLine
           ? "offline"
@@ -888,6 +908,12 @@ export function ScreenplayEditor({ scriptId }: ScreenplayEditorProps) {
               <option value="drive">Drive</option>
               <option value="supabase">Supabase</option>
             </select>
+            <ModeSwitch
+              mode="script"
+              onChange={(next) => {
+                if (next === "story") void handleSwitchToStoryMode();
+              }}
+            />
             <span
               data-testid="sync-status"
               className={`hidden lg:inline-flex items-center px-2.5 py-1 rounded-full text-xs font-mono font-medium ${

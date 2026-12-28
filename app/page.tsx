@@ -18,9 +18,11 @@ import {
 } from "lucide-react";
 import { DrishoBrandLockup } from "@/components/DrishoLogo";
 import { InstallAppButton, InstallPwaBanner } from "@/components/InstallAppButton";
+import { ModeSwitch } from "@/components/ModeSwitch";
 import { OnboardingWizard } from "@/components/OnboardingWizard";
 import { QuickGuideModal } from "@/components/QuickGuideModal";
 import { StorageStatusBadge } from "@/components/StorageStatusBadge";
+import { applyDocumentTitleForMode, persistLastMode, resolveModeSwitchHref } from "@/lib/mode";
 import { createEmptyDocument } from "@/lib/editor/helpers";
 import { createSampleScriptDocument } from "@/lib/editor/sample";
 import { parseFountain } from "@/lib/export";
@@ -43,7 +45,7 @@ import {
   syncAllWithServer,
   syncScriptWithServer,
 } from "@/lib/sync";
-import type { ScriptRecord, SyncStatus } from "@/lib/types";
+import { getDocumentKind, type ScriptRecord, type SyncStatus } from "@/lib/types";
 
 const STATUS_BADGE: Record<SyncStatus, string> = {
   saved_local: "Saved on device",
@@ -69,8 +71,9 @@ export default function ScriptListPage() {
 
   const refreshScripts = useCallback(async () => {
     const all = await getAllScriptsLocal(true);
-    setScripts(all.filter((s) => !s.deletedAt));
-    setTrashScripts(all.filter((s) => Boolean(s.deletedAt)));
+    const onlyScripts = all.filter((s) => getDocumentKind(s) === "screenplay");
+    setScripts(onlyScripts.filter((s) => !s.deletedAt));
+    setTrashScripts(onlyScripts.filter((s) => Boolean(s.deletedAt)));
   }, []);
 
   const runDriveSyncPass = useCallback(async () => {
@@ -121,9 +124,12 @@ export default function ScriptListPage() {
         getSettingsLocal(),
       ]);
       if (!active) return;
-      const activeScripts = all.filter((s) => !s.deletedAt);
+      applyDocumentTitleForMode("script");
+      void persistLastMode("script");
+      const onlyScripts = all.filter((s) => getDocumentKind(s) === "screenplay");
+      const activeScripts = onlyScripts.filter((s) => !s.deletedAt);
       setScripts(activeScripts);
-      setTrashScripts(all.filter((s) => Boolean(s.deletedAt)));
+      setTrashScripts(onlyScripts.filter((s) => Boolean(s.deletedAt)));
       if (!loadedSettings.wizardCompleted && activeScripts.length === 0) {
         setShowWizard(true);
       }
@@ -319,21 +325,32 @@ export default function ScriptListPage() {
     <div className="min-h-screen flex flex-col">
       <header className="bg-[var(--bg-surface)] border-b border-[var(--border-color)] px-4 py-3.5">
         <div className="max-w-4xl mx-auto flex items-center justify-between gap-3">
-          <div className="min-w-0">
-            <h1 className="flex items-center">
-              <Link href="/" className="inline-flex items-center py-0.5">
-                <DrishoBrandLockup wordmarkWidth={136} subtitle="দৃশ্য" />
-              </Link>
-            </h1>
-            <div className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1">
-              <StorageStatusBadge syncStatus={syncStatus} showBackupReminder />
-              {userEmail ? (
-                <span className="text-[11px] font-mono text-[var(--text-secondary)] truncate">
-                  · {userEmail}
-                </span>
-              ) : null}
-              <span className="sr-only">{STATUS_BADGE[syncStatus]}</span>
+          <div className="min-w-0 flex items-center gap-3">
+            <div className="min-w-0">
+              <h1 className="flex items-center">
+                <Link href="/" className="inline-flex items-center py-0.5">
+                  <DrishoBrandLockup wordmarkWidth={136} subtitle="দৃশ্য" />
+                </Link>
+              </h1>
+              <div className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1">
+                <StorageStatusBadge syncStatus={syncStatus} showBackupReminder />
+                {userEmail ? (
+                  <span className="text-[11px] font-mono text-[var(--text-secondary)] truncate">
+                    · {userEmail}
+                  </span>
+                ) : null}
+                <span className="sr-only">{STATUS_BADGE[syncStatus]}</span>
+              </div>
             </div>
+            <ModeSwitch
+              mode="script"
+              onChange={async (next) => {
+                if (next === "story") {
+                  const href = await resolveModeSwitchHref("story", { preferLibrary: true });
+                  router.push(href);
+                }
+              }}
+            />
           </div>
 
           <nav aria-label="Primary" className="flex items-center gap-1.5 shrink-0 font-mono">

@@ -119,7 +119,15 @@ export interface TranslitControllerRef {
   smartBengaliPunctuation?: boolean;
   autoDashesAndEllipsis?: boolean;
   onShortcutAction?: (
-    action: "save" | "print" | "find" | "jump" | "toggle_lang" | "focus" | "corkboard",
+    action:
+      | "save"
+      | "print"
+      | "find"
+      | "jump"
+      | "toggle_lang"
+      | "focus"
+      | "corkboard"
+      | "switch_mode",
   ) => void;
 }
 
@@ -849,6 +857,11 @@ export function createScreenplayKeymapExtension(
         Tab: () => cycleBlockElementType(editor, 1, getCtrl()),
 
         "Shift-Tab": () => cycleBlockElementType(editor, -1, getCtrl()),
+
+        "Mod-Alt-0": () => {
+          getCtrl().onShortcutAction?.("switch_mode");
+          return true;
+        },
 
         "Mod-Alt-1": () => setActiveBlockElementType(editor, ELEMENT_ORDER[0], getCtrl()),
         "Mod-Alt-2": () => setActiveBlockElementType(editor, ELEMENT_ORDER[1], getCtrl()),
