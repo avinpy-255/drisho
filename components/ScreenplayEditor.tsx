@@ -164,6 +164,33 @@ export function ScreenplayEditor({ scriptId }: ScreenplayEditorProps) {
   const localSaveTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const remoteSyncTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const lastVersionTimeRef = useRef<number>(0);
+  const exportMenuRef = useRef<HTMLDivElement | null>(null);
+  const mobileToolsRef = useRef<HTMLDivElement | null>(null);
+
+  useEffect(() => {
+    if (!exportOpen && !mobileToolsOpen) return;
+    const onPointerDown = (e: MouseEvent) => {
+      const target = e.target as Node;
+      if (exportOpen && exportMenuRef.current && !exportMenuRef.current.contains(target)) {
+        setExportOpen(false);
+      }
+      if (mobileToolsOpen && mobileToolsRef.current && !mobileToolsRef.current.contains(target)) {
+        setMobileToolsOpen(false);
+      }
+    };
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === "Escape") {
+        setExportOpen(false);
+        setMobileToolsOpen(false);
+      }
+    };
+    document.addEventListener("mousedown", onPointerDown);
+    window.addEventListener("keydown", onKeyDown);
+    return () => {
+      document.removeEventListener("mousedown", onPointerDown);
+      window.removeEventListener("keydown", onKeyDown);
+    };
+  }, [exportOpen, mobileToolsOpen]);
 
   const controllerRef = useRef<TranslitControllerRef>({
     language: "en",
@@ -1080,7 +1107,7 @@ export function ScreenplayEditor({ scriptId }: ScreenplayEditorProps) {
             </button>
 
             {/* Export dropdown */}
-            <div className="relative">
+            <div className="relative" ref={exportMenuRef}>
               <button
                 type="button"
                 onClick={() => setExportOpen((v) => !v)}
@@ -1189,7 +1216,7 @@ export function ScreenplayEditor({ scriptId }: ScreenplayEditorProps) {
             </div>
 
             {/* Mobile overflow tools menu */}
-            <div className="relative md:hidden">
+            <div className="relative md:hidden" ref={mobileToolsRef}>
               <button
                 type="button"
                 onClick={() => setMobileToolsOpen((v) => !v)}

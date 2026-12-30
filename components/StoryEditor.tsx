@@ -140,6 +140,8 @@ export function StoryEditor({ storyId }: { storyId: string }) {
   const [loadedStoryState, setLoadedStoryState] = useState<ScriptRecord | null>(null);
   const [switchingMode, setSwitchingMode] = useState(false);
   const [wordsWrittenToday, setWordsWrittenToday] = useState(0);
+  const [isBoldActive, setIsBoldActive] = useState(false);
+  const [isItalicActive, setIsItalicActive] = useState(false);
 
   const storyRef = useRef<ScriptRecord | null>(null);
   const titleRef = useRef("Untitled Story");
@@ -147,8 +149,12 @@ export function StoryEditor({ storyId }: { storyId: string }) {
   const editorRef = useRef<Editor | null>(null);
   const localSaveTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const lastVersionTimeRef = useRef<number>(0);
-  const baselineWordsRef = useRef<number | null>(null);
-  const dailyBaseRef = useRef<number>(0);
+  const prevWordsRef = useRef<number | null>(null);
+  const dailyDataRef = useRef<{ total: number; byStory: Record<string, number> }>({
+    total: 0,
+    byStory: {},
+  });
+  const exportMenuRef = useRef<HTMLDivElement | null>(null);
 
   const controllerRef = useRef<StoryControllerRef>({
     language: "bn",
@@ -187,15 +193,25 @@ export function StoryEditor({ storyId }: { storyId: string }) {
 
   const trackDailyWords = useCallback((doc: ScriptDocument) => {
     const wc = computeStoryStats(doc, settings.readingWpm ?? 180).wordCount;
-    if (baselineWordsRef.current === null) {
-      baselineWordsRef.current = wc;
+    if (prevWordsRef.current === null) {
+      prevWordsRef.current = wc;
+      dailyDataRef.current.byStory[storyId] = wc;
       return;
     }
-    const delta = Math.max(0, wc - baselineWordsRef.current);
-    const totalToday = dailyBaseRef.current + delta;
-    setWordsWrittenToday(totalToday);
-    void setStorageMeta(todayKey(), totalToday);
-  }, [settings.readingWpm]);
+    const delta = wc - prevWordsRef.current;
+    prevWordsRef.current = wc;
+    dailyDataRef.current.byStory[storyId] = wc;
+    if (delta > 0) {
+      dailyDataRef.current.total += delta;
+      setWordsWrittenToday(dailyDataRef.current.total);
+      void setStorageMeta(todayKey(), dailyDataRef.current);
+    }
+  }, [settings.readingWpm, storyId]);
+
+  const syncMarkStates = useCallback((ed: Editor) => {
+    setIsBoldActive(ed.isActive("bold"));
+    setIsItalicActive(ed.isActive("italic"));
+  }, []);
 
   const saveImmediately = useCallback(async () => {
     if (localSaveTimerRef.current) {
@@ -316,6 +332,7 @@ export function StoryEditor({ storyId }: { storyId: string }) {
     },
     onUpdate({ editor: ed }) {
       setActiveBlockType(getActiveStoryBlockType(ed));
+      syncMarkStates(ed);
       centerActiveCaret(ed);
 
       if (localSaveTimerRef.current) clearTimeout(localSaveTimerRef.current);
@@ -339,6 +356,7 @@ export function StoryEditor({ storyId }: { storyId: string }) {
     },
     onSelectionUpdate({ editor: ed }) {
       setActiveBlockType(getActiveStoryBlockType(ed));
+      syncMarkStates(ed);
       centerActiveCaret(ed);
     },
   });
@@ -355,16 +373,27 @@ export function StoryEditor({ storyId }: { storyId: string }) {
         getScriptLocal(storyId),
         getSettingsLocal(),
         getDictionaryLocal(),
-        getStorageMeta<number>(todayKey()),
+        getStorageMeta<number | { total?: number; byStory?: Record<string, number> }>(todayKey()),
       ]);
       if (!active) return;
 
       setSettings(loadedSettings);
       setTypewriterScroll(loadedSettings.typewriterScroll);
       setDictionary(loadedDict);
-      const todayNum = typeof storedToday === "number" ? storedToday : 0;
-      dailyBaseRef.current = todayNum;
-      setWordsWrittenToday(todayNum);
+      if (typeof storedToday === "number") {
+        dailyDataRef.current = { total: storedToday, byStory: {} };
+      } else if (storedToday && typeof storedToday === "object") {
+        dailyDataRef.current = {
+          total: typeof storedToday.total === "number" ? storedToday.total : 0,
+          byStory:
+            storedToday.byStory && typeof storedToday.byStory === "object"
+              ? { ...storedToday.byStory }
+              : {},
+        };
+      } else {
+        dailyDataRef.current = { total: 0, byStory: {} };
+      }
+      setWordsWrittenToday(dailyDataRef.current.total);
 
       if (!loaded) {
         setNotFound(true);
@@ -377,10 +406,14 @@ export function StoryEditor({ storyId }: { storyId: string }) {
       chapterMetaRef.current = loaded.content.chapterMeta ?? {};
       setTitle(loaded.title);
       setCurrentDoc(loaded.content);
-      baselineWordsRef.current = computeStoryStats(
+      const initialWc = computeStoryStats(
         loaded.content,
         loadedSettings.readingWpm ?? 180,
       ).wordCount;
+      prevWordsRef.current =
+        typeof dailyDataRef.current.byStory[storyId] === "number"
+          ? dailyDataRef.current.byStory[storyId]
+          : initialWc;
       setLanguage(loadedSettings.defaultTypingMode ?? "bn");
       setSyncStatus(
         typeof navigator !== "undefined" && !navigator.onLine
@@ -407,6 +440,24 @@ export function StoryEditor({ storyId }: { storyId: string }) {
       active = false;
     };
   }, [storyId, editor]);
+
+  useEffect(() => {
+    if (!exportOpen) return;
+    const onPointerDown = (e: MouseEvent) => {
+      if (exportMenuRef.current && !exportMenuRef.current.contains(e.target as Node)) {
+        setExportOpen(false);
+      }
+    };
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === "Escape") setExportOpen(false);
+    };
+    document.addEventListener("mousedown", onPointerDown);
+    window.addEventListener("keydown", onKeyDown);
+    return () => {
+      document.removeEventListener("mousedown", onPointerDown);
+      window.removeEventListener("keydown", onKeyDown);
+    };
+  }, [exportOpen]);
 
   // Save on visibility hidden and flush pending debounce timer on unmount
   useEffect(() => {
@@ -737,10 +788,11 @@ export function StoryEditor({ storyId }: { storyId: string }) {
               <HistoryIcon className="w-4 h-4" />
             </button>
 
-            <div className="relative">
+            <div className="relative" ref={exportMenuRef}>
               <button
                 type="button"
                 onClick={() => setExportOpen((v) => !v)}
+                aria-expanded={exportOpen}
                 className="min-h-10 px-2.5 flex items-center gap-1 rounded-lg border border-[var(--border-color)] bg-[var(--bg-app)] text-xs font-mono hover:border-[var(--accent)]"
                 aria-label="Export story"
               >
@@ -843,20 +895,38 @@ export function StoryEditor({ storyId }: { storyId: string }) {
             <button
               type="button"
               onMouseDown={(e) => e.preventDefault()}
-              onClick={() => editor && toggleStoryMark(editor, "bold")}
+              onClick={() => {
+                if (!editor) return;
+                toggleStoryMark(editor, "bold");
+                syncMarkStates(editor);
+              }}
+              aria-pressed={isBoldActive}
               title="Bold (Ctrl+B)"
               aria-label="Bold"
-              className="min-h-9 min-w-9 flex items-center justify-center rounded-lg hover:bg-[var(--bg-subtle)]"
+              className={`min-h-9 min-w-9 flex items-center justify-center rounded-lg ${
+                isBoldActive
+                  ? "bg-[var(--accent-soft)] text-[var(--accent)]"
+                  : "hover:bg-[var(--bg-subtle)]"
+              }`}
             >
               <Bold className="w-3.5 h-3.5" />
             </button>
             <button
               type="button"
               onMouseDown={(e) => e.preventDefault()}
-              onClick={() => editor && toggleStoryMark(editor, "italic")}
+              onClick={() => {
+                if (!editor) return;
+                toggleStoryMark(editor, "italic");
+                syncMarkStates(editor);
+              }}
+              aria-pressed={isItalicActive}
               title="Italic (Ctrl+I)"
               aria-label="Italic"
-              className="min-h-9 min-w-9 flex items-center justify-center rounded-lg hover:bg-[var(--bg-subtle)]"
+              className={`min-h-9 min-w-9 flex items-center justify-center rounded-lg ${
+                isItalicActive
+                  ? "bg-[var(--accent-soft)] text-[var(--accent)]"
+                  : "hover:bg-[var(--bg-subtle)]"
+              }`}
             >
               <Italic className="w-3.5 h-3.5" />
             </button>
