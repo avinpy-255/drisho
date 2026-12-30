@@ -38,6 +38,7 @@ export async function checkForUpdates(options?: {
   force?: boolean;
   manifestUrl?: string;
   publicKeySpkiBase64?: string;
+  allowUnsigned?: boolean;
 }): Promise<UpdateCheckResult> {
   const settings = await getSettingsLocal();
   const hints = getNetworkConnectionHints();
@@ -48,6 +49,14 @@ export async function checkForUpdates(options?: {
 
   const manifestUrl = options?.manifestUrl || UPDATE_MANIFEST_URL;
   const pubKey = options?.publicKeySpkiBase64 ?? UPDATE_MANIFEST_PUBLIC_KEY_SPKI_B64;
+
+  if (!pubKey && (!options?.allowUnsigned || process.env.NODE_ENV === "production")) {
+    return {
+      status: "error",
+      currentVersion: APP_VERSION,
+      error: "Update signing public key is not configured",
+    };
+  }
 
   try {
     const res = await fetch(manifestUrl, { cache: "no-store" });
@@ -123,3 +132,4 @@ export const WHATS_NEW_HIGHLIGHTS: Record<string, string[]> = {
     "Local folder storage with .fountain and .drisho.json sidecar files.",
   ],
 };
+
