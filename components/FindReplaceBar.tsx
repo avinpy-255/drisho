@@ -105,7 +105,7 @@ export function FindReplaceBar({ editor, open, onClose }: FindReplaceBarProps) {
   return (
     <div
       data-testid="find-replace-bar"
-      className="sticky top-14 z-30 mx-auto max-w-3xl bg-[var(--bg-surface)] border border-[var(--border-color)] rounded-xl shadow-md p-2.5 flex flex-wrap items-center gap-2 no-print"
+      className="sticky top-[var(--editor-header-h,61px)] z-30 mx-auto max-w-3xl bg-[var(--bg-surface)] border border-[var(--border-color)] rounded-xl shadow-md p-2.5 flex flex-wrap items-center gap-2 no-print"
     >
       <input
         type="text"
@@ -121,14 +121,14 @@ export function FindReplaceBar({ editor, open, onClose }: FindReplaceBarProps) {
         }}
         placeholder="Find..."
         autoFocus
-        className="px-2.5 py-1.5 text-sm rounded-lg border border-[var(--border-color)] bg-[var(--bg-app)] outline-none min-w-[140px] flex-1"
+        className="px-2.5 py-1.5 text-base sm:text-sm rounded-lg border border-[var(--border-color)] bg-[var(--bg-app)] outline-none min-w-[140px] flex-1"
       />
       <input
         type="text"
         value={replaceText}
         onChange={(e) => setReplaceText(e.target.value)}
         placeholder="Replace with..."
-        className="px-2.5 py-1.5 text-sm rounded-lg border border-[var(--border-color)] bg-[var(--bg-app)] outline-none min-w-[140px] flex-1"
+        className="px-2.5 py-1.5 text-base sm:text-sm rounded-lg border border-[var(--border-color)] bg-[var(--bg-app)] outline-none min-w-[140px] flex-1"
       />
       <div className="flex items-center gap-1">
         <button

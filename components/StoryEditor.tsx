@@ -22,6 +22,7 @@ import {
   Maximize2,
   Minimize2,
   Minus,
+  MoreVertical,
   Quote,
   Search,
   Settings,
@@ -142,6 +143,10 @@ export function StoryEditor({ storyId }: { storyId: string }) {
   const [wordsWrittenToday, setWordsWrittenToday] = useState(0);
   const [isBoldActive, setIsBoldActive] = useState(false);
   const [isItalicActive, setIsItalicActive] = useState(false);
+  const [mobileToolsOpen, setMobileToolsOpen] = useState(false);
+  const [mobileBottomOffset, setMobileBottomOffset] = useState(0);
+  const [headerHeight, setHeaderHeight] = useState(61);
+  const [toolbarHeight, setToolbarHeight] = useState(45);
 
   const storyRef = useRef<ScriptRecord | null>(null);
   const titleRef = useRef("Untitled Story");
@@ -155,6 +160,9 @@ export function StoryEditor({ storyId }: { storyId: string }) {
     byStory: {},
   });
   const exportMenuRef = useRef<HTMLDivElement | null>(null);
+  const mobileToolsRef = useRef<HTMLDivElement | null>(null);
+  const headerRef = useRef<HTMLElement | null>(null);
+  const toolbarRef = useRef<HTMLDivElement | null>(null);
 
   const controllerRef = useRef<StoryControllerRef>({
     language: "bn",
@@ -442,14 +450,21 @@ export function StoryEditor({ storyId }: { storyId: string }) {
   }, [storyId, editor]);
 
   useEffect(() => {
-    if (!exportOpen) return;
+    if (!exportOpen && !mobileToolsOpen) return;
     const onPointerDown = (e: MouseEvent) => {
-      if (exportMenuRef.current && !exportMenuRef.current.contains(e.target as Node)) {
+      const target = e.target as Node;
+      if (exportOpen && exportMenuRef.current && !exportMenuRef.current.contains(target)) {
         setExportOpen(false);
+      }
+      if (mobileToolsOpen && mobileToolsRef.current && !mobileToolsRef.current.contains(target)) {
+        setMobileToolsOpen(false);
       }
     };
     const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key === "Escape") setExportOpen(false);
+      if (e.key === "Escape") {
+        setExportOpen(false);
+        setMobileToolsOpen(false);
+      }
     };
     document.addEventListener("mousedown", onPointerDown);
     window.addEventListener("keydown", onKeyDown);
@@ -457,7 +472,41 @@ export function StoryEditor({ storyId }: { storyId: string }) {
       document.removeEventListener("mousedown", onPointerDown);
       window.removeEventListener("keydown", onKeyDown);
     };
-  }, [exportOpen]);
+  }, [exportOpen, mobileToolsOpen]);
+
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+    const vv = window.visualViewport;
+    if (!vv) return;
+    const updateOffset = () => {
+      const keyboardHeight = Math.max(0, window.innerHeight - vv.height - vv.offsetTop);
+      setMobileBottomOffset(keyboardHeight);
+    };
+    updateOffset();
+    vv.addEventListener("resize", updateOffset);
+    vv.addEventListener("scroll", updateOffset);
+    return () => {
+      vv.removeEventListener("resize", updateOffset);
+      vv.removeEventListener("scroll", updateOffset);
+    };
+  }, []);
+
+  useEffect(() => {
+    if (focusMode || typeof ResizeObserver === "undefined") return;
+    const measure = () => {
+      if (headerRef.current) {
+        setHeaderHeight(Math.round(headerRef.current.getBoundingClientRect().height));
+      }
+      if (toolbarRef.current) {
+        setToolbarHeight(Math.round(toolbarRef.current.getBoundingClientRect().height));
+      }
+    };
+    measure();
+    const ro = new ResizeObserver(measure);
+    if (headerRef.current) ro.observe(headerRef.current);
+    if (toolbarRef.current) ro.observe(toolbarRef.current);
+    return () => ro.disconnect();
+  }, [focusMode]);
 
   // Save on visibility hidden and flush pending debounce timer on unmount
   useEffect(() => {
@@ -680,7 +729,10 @@ export function StoryEditor({ storyId }: { storyId: string }) {
   }
 
   return (
-    <div className="min-h-screen flex flex-col bg-[var(--bg-app)]">
+    <div
+      className="min-h-screen flex flex-col bg-[var(--bg-app)]"
+      style={{ "--editor-header-h": `${headerHeight}px` } as React.CSSProperties}
+    >
       {focusMode && (
         <div className="fixed top-3 right-3 z-40 flex items-center gap-1.5 no-print">
           <button
@@ -702,11 +754,14 @@ export function StoryEditor({ storyId }: { storyId: string }) {
       )}
 
       {!focusMode && (
-        <header className="sticky top-0 z-30 bg-[var(--bg-surface)]/95 backdrop-blur border-b border-[var(--border-color)] px-2 sm:px-3 py-2 flex items-center justify-between gap-2 no-print">
+        <header
+          ref={headerRef}
+          className="sticky top-0 z-30 bg-[var(--bg-surface)]/95 backdrop-blur border-b border-[var(--border-color)] px-2 sm:px-3 py-2 flex items-center justify-between gap-1.5 sm:gap-2 no-print"
+        >
           <div className="flex items-center gap-1.5 min-w-0 flex-1">
             <Link
               href="/story"
-              className="min-h-11 px-2 flex items-center justify-center gap-1.5 rounded-lg hover:bg-[var(--bg-subtle)] shrink-0"
+              className="min-h-11 px-1.5 sm:px-2 flex items-center justify-center gap-1.5 rounded-lg hover:bg-[var(--bg-subtle)] shrink-0"
               aria-label="Back to stories"
             >
               <ArrowLeft className="w-4 h-4" />
@@ -718,7 +773,7 @@ export function StoryEditor({ storyId }: { storyId: string }) {
               onChange={(e) => handleTitleChange(e.target.value)}
               aria-label="Story title"
               placeholder="Story title"
-              className="min-w-0 w-full max-w-[260px] bg-transparent text-sm sm:text-base font-semibold outline-none border-b border-transparent focus:border-[var(--accent)] truncate"
+              className="min-w-0 w-full max-w-[260px] bg-transparent text-base font-semibold outline-none border-b border-transparent focus:border-[var(--accent)] truncate"
             />
           </div>
 
@@ -846,13 +901,110 @@ export function StoryEditor({ storyId }: { storyId: string }) {
             >
               <Settings className="w-4 h-4" />
             </Link>
+
+            <div className="relative lg:hidden" ref={mobileToolsRef}>
+              <button
+                type="button"
+                onClick={() => setMobileToolsOpen((v) => !v)}
+                aria-expanded={mobileToolsOpen}
+                aria-label="More story tools"
+                className="min-h-10 min-w-10 flex items-center justify-center rounded-lg hover:bg-[var(--bg-subtle)]"
+              >
+                <MoreVertical className="w-4 h-4" />
+              </button>
+              {mobileToolsOpen && (
+                <div className="absolute right-0 mt-1.5 w-52 rounded-xl border border-[var(--border-color)] bg-[var(--bg-surface)] shadow-xl p-1.5 z-50 text-xs font-mono">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setMobileToolsOpen(false);
+                      setChaptersOpen(true);
+                    }}
+                    className="w-full text-left px-3 py-2.5 rounded-lg hover:bg-[var(--bg-subtle)] sm:hidden"
+                  >
+                    Chapters Outline
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setMobileToolsOpen(false);
+                      setCardsOpen(true);
+                    }}
+                    className="w-full text-left px-3 py-2.5 rounded-lg hover:bg-[var(--bg-subtle)] md:hidden"
+                  >
+                    Chapter Cards
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setMobileToolsOpen(false);
+                      setStatsOpen(true);
+                    }}
+                    className="w-full text-left px-3 py-2.5 rounded-lg hover:bg-[var(--bg-subtle)] md:hidden"
+                  >
+                    Stats &amp; Goal
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setMobileToolsOpen(false);
+                      void handleOpenVersions();
+                    }}
+                    className="w-full text-left px-3 py-2.5 rounded-lg hover:bg-[var(--bg-subtle)]"
+                  >
+                    Snapshots
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setMobileToolsOpen(false);
+                      setRomanView((v) => !v);
+                    }}
+                    className="w-full text-left px-3 py-2.5 rounded-lg hover:bg-[var(--bg-subtle)] sm:hidden"
+                  >
+                    {romanView ? "Hide Roman View" : "Show Roman View"}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setMobileToolsOpen(false);
+                      setTypewriterScroll((v) => !v);
+                    }}
+                    className="w-full text-left px-3 py-2.5 rounded-lg hover:bg-[var(--bg-subtle)] sm:hidden"
+                  >
+                    {typewriterScroll ? "Disable Typewriter" : "Enable Typewriter"}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setMobileToolsOpen(false);
+                      setFocusMode(true);
+                    }}
+                    className="w-full text-left px-3 py-2.5 rounded-lg hover:bg-[var(--bg-subtle)] sm:hidden"
+                  >
+                    Focus Mode
+                  </button>
+                  <Link
+                    href="/settings"
+                    onClick={() => setMobileToolsOpen(false)}
+                    className="block w-full text-left px-3 py-2.5 rounded-lg hover:bg-[var(--bg-subtle)] border-t border-[var(--border-color)] mt-1 pt-2 sm:hidden"
+                  >
+                    Settings
+                  </Link>
+                </div>
+              )}
+            </div>
           </div>
         </header>
       )}
 
       {/* Story Formatting Toolbar */}
       {!focusMode && (
-        <div className="sticky top-[61px] z-20 bg-[var(--bg-app)]/95 backdrop-blur border-b border-[var(--border-color)] px-2 sm:px-4 py-1.5 flex items-center justify-between gap-2 overflow-x-auto no-print">
+        <div
+          ref={toolbarRef}
+          style={{ top: `${headerHeight}px` }}
+          className="sticky z-20 bg-[var(--bg-app)]/95 backdrop-blur border-b border-[var(--border-color)] px-2 sm:px-4 py-1.5 flex items-center justify-between gap-2 overflow-x-auto no-print"
+        >
           <div className="flex items-center gap-1 shrink-0">
             <button
               type="button"
@@ -1014,11 +1166,15 @@ export function StoryEditor({ storyId }: { storyId: string }) {
       <FindReplaceBar editor={editor} open={findOpen} onClose={() => setFindOpen(false)} />
 
       {/* Suggestion strip */}
-      <div className="hidden sm:block sticky top-[106px] z-10 px-4 pt-2 no-print">
+      <div
+        className="hidden sm:block sticky z-10 px-4 pt-2 no-print"
+        style={{ top: `${headerHeight + toolbarHeight}px` }}
+      >
         <div className="story-editor-column">
           <SuggestionStrip
             suggestion={suggestion}
             autocompleteItems={[]}
+            fontFamily="var(--font-story)"
             onPickCandidate={(bn) => void handlePickCandidate(bn)}
             onPickOriginalRoman={handleKeepRoman}
             onPickAutocomplete={() => {}}
@@ -1053,10 +1209,14 @@ export function StoryEditor({ storyId }: { storyId: string }) {
 
       {/* Mobile suggestion & language bar (no ModeSwitch in keyboard toolbar per spec) */}
       {!focusMode && (
-        <div className="sm:hidden fixed bottom-0 inset-x-0 z-30 bg-[var(--bg-surface)] border-t border-[var(--border-color)] px-2 py-1.5 pb-[max(0.375rem,env(safe-area-inset-bottom))] space-y-1 no-print">
+        <div
+          className="sm:hidden fixed inset-x-0 z-30 bg-[var(--bg-surface)] border-t border-[var(--border-color)] px-2 py-1.5 pb-[max(0.375rem,env(safe-area-inset-bottom))] space-y-1 no-print"
+          style={{ bottom: `${mobileBottomOffset}px` }}
+        >
           <SuggestionStrip
             suggestion={suggestion}
             autocompleteItems={[]}
+            fontFamily="var(--font-story)"
             onPickCandidate={(bn) => void handlePickCandidate(bn)}
             onPickOriginalRoman={handleKeepRoman}
             onPickAutocomplete={() => {}}
@@ -1100,6 +1260,7 @@ export function StoryEditor({ storyId }: { storyId: string }) {
           title={title}
           author={settings.titlePageAuthor || undefined}
           document={currentDoc}
+          paperSize={settings.paperSize}
           showTitlePage={settings.showTitlePage}
           showBrandHeader={settings.showExportHeader}
         />

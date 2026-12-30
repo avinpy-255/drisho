@@ -152,7 +152,10 @@ export function ScreenplayEditor({ scriptId }: ScreenplayEditorProps) {
   const [versionsOpen, setVersionsOpen] = useState(false);
   const [guideOpen, setGuideOpen] = useState(false);
   const [mobileToolsOpen, setMobileToolsOpen] = useState(false);
+  const [headerHeight, setHeaderHeight] = useState(61);
   const [versions, setVersions] = useState<VersionRecord[]>([]);
+
+  const headerRef = useRef<HTMLElement | null>(null);
 
   const scriptRef = useRef<ScriptRecord | null>(null);
   const titleRef = useRef<string>("Untitled");
@@ -191,6 +194,19 @@ export function ScreenplayEditor({ scriptId }: ScreenplayEditorProps) {
       window.removeEventListener("keydown", onKeyDown);
     };
   }, [exportOpen, mobileToolsOpen]);
+
+  useEffect(() => {
+    if (focusMode || typeof ResizeObserver === "undefined") return;
+    const measure = () => {
+      if (headerRef.current) {
+        setHeaderHeight(Math.round(headerRef.current.getBoundingClientRect().height));
+      }
+    };
+    measure();
+    const ro = new ResizeObserver(measure);
+    if (headerRef.current) ro.observe(headerRef.current);
+    return () => ro.disconnect();
+  }, [focusMode]);
 
   const controllerRef = useRef<TranslitControllerRef>({
     language: "en",
@@ -882,7 +898,10 @@ export function ScreenplayEditor({ scriptId }: ScreenplayEditorProps) {
   }
 
   return (
-    <div className="min-h-screen flex flex-col">
+    <div
+      className="min-h-screen flex flex-col"
+      style={{ "--editor-header-h": `${headerHeight}px` } as React.CSSProperties}
+    >
       {/* Quiet floating Focus Mode exit & language pill */}
       {focusMode && (
         <div className="fixed top-3 right-3 z-40 flex items-center gap-1.5 no-print">
@@ -908,11 +927,14 @@ export function ScreenplayEditor({ scriptId }: ScreenplayEditorProps) {
 
       {/* Top Bar (hidden in Focus mode) */}
       {!focusMode && (
-        <header className="sticky top-0 z-30 bg-[var(--bg-surface)]/95 backdrop-blur border-b border-[var(--border-color)] px-3 py-2 flex items-center justify-between gap-2 no-print">
-          <div className="flex items-center gap-2 min-w-0 flex-1">
+        <header
+          ref={headerRef}
+          className="sticky top-0 z-30 bg-[var(--bg-surface)]/95 backdrop-blur border-b border-[var(--border-color)] px-2 sm:px-3 py-2 flex items-center justify-between gap-1.5 sm:gap-2 no-print"
+        >
+          <div className="flex items-center gap-1 sm:gap-2 min-w-0 flex-1">
             <Link
               href="/"
-              className="min-h-[44px] px-2 flex items-center justify-center gap-1.5 rounded-lg hover:bg-[var(--bg-subtle)] shrink-0"
+              className="min-h-[44px] px-1.5 sm:px-2 flex items-center justify-center gap-1.5 rounded-lg hover:bg-[var(--bg-subtle)] shrink-0"
               aria-label="Back to scripts"
             >
               <ArrowLeft className="w-4 h-4" />
@@ -924,7 +946,7 @@ export function ScreenplayEditor({ scriptId }: ScreenplayEditorProps) {
                 value={title}
                 onChange={(e) => handleTitleChange(e.target.value)}
                 aria-label="Script title"
-                className="w-full font-semibold text-base bg-transparent outline-none truncate px-1.5 py-0.5 rounded hover:bg-[var(--bg-subtle)] focus:bg-[var(--bg-app)]"
+                className="w-full min-w-[64px] font-semibold text-base bg-transparent outline-none truncate px-1 sm:px-1.5 py-0.5 rounded hover:bg-[var(--bg-subtle)] focus:bg-[var(--bg-app)]"
               />
               <div className="hidden sm:block px-1.5">
                 <StorageStatusBadge
@@ -1024,7 +1046,7 @@ export function ScreenplayEditor({ scriptId }: ScreenplayEditorProps) {
             <button
               type="button"
               onClick={() => setSceneNavOpen(true)}
-              className="min-h-[44px] min-w-[44px] flex items-center justify-center rounded-lg hover:bg-[var(--bg-subtle)]"
+              className="min-h-[44px] min-w-[44px] hidden sm:flex items-center justify-center rounded-lg hover:bg-[var(--bg-subtle)]"
               title="Scene Navigator (Ctrl+K)"
               aria-label="Scene Navigator"
             >
@@ -1034,7 +1056,7 @@ export function ScreenplayEditor({ scriptId }: ScreenplayEditorProps) {
             <button
               type="button"
               onClick={() => setFindOpen((v) => !v)}
-              className="min-h-[44px] min-w-[44px] flex items-center justify-center rounded-lg hover:bg-[var(--bg-subtle)]"
+              className="min-h-[44px] min-w-[44px] hidden sm:flex items-center justify-center rounded-lg hover:bg-[var(--bg-subtle)]"
               title="Find and Replace (Ctrl+F)"
               aria-label="Find and Replace"
             >
@@ -1068,7 +1090,7 @@ export function ScreenplayEditor({ scriptId }: ScreenplayEditorProps) {
                 type="button"
                 onClick={openAiModal}
                 data-testid="ai-assistant-btn"
-                className="min-h-[44px] min-w-[44px] flex items-center justify-center rounded-lg hover:bg-[var(--bg-subtle)] text-[var(--accent)]"
+                className="min-h-[44px] min-w-[44px] hidden sm:flex items-center justify-center rounded-lg hover:bg-[var(--bg-subtle)] text-[var(--accent)]"
                 title="AI Assistant (BYOK)"
                 aria-label="Open AI Assistant"
               >
@@ -1231,6 +1253,38 @@ export function ScreenplayEditor({ scriptId }: ScreenplayEditorProps) {
                     type="button"
                     onClick={() => {
                       setMobileToolsOpen(false);
+                      setSceneNavOpen(true);
+                    }}
+                    className="w-full text-left px-4 py-2.5 hover:bg-[var(--bg-subtle)] sm:hidden"
+                  >
+                    Scene Navigator
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setMobileToolsOpen(false);
+                      setFindOpen((v) => !v);
+                    }}
+                    className="w-full text-left px-4 py-2.5 hover:bg-[var(--bg-subtle)] sm:hidden"
+                  >
+                    Find &amp; Replace
+                  </button>
+                  {settings.ai?.enabled && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setMobileToolsOpen(false);
+                        openAiModal();
+                      }}
+                      className="w-full text-left px-4 py-2.5 hover:bg-[var(--bg-subtle)] text-[var(--accent)] sm:hidden"
+                    >
+                      AI Assistant
+                    </button>
+                  )}
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setMobileToolsOpen(false);
                       setCorkboardOpen(true);
                     }}
                     className="w-full text-left px-4 py-2.5 hover:bg-[var(--bg-subtle)]"
@@ -1379,7 +1433,10 @@ export function ScreenplayEditor({ scriptId }: ScreenplayEditorProps) {
 
       {/* Desktop Element Toolbar + Suggestion Strip */}
       {!focusMode && (
-        <div className="hidden md:block sticky top-[61px] z-20 bg-[var(--bg-surface)] border-b border-[var(--border-color)] no-print">
+        <div
+          style={{ top: `${headerHeight}px` }}
+          className="hidden md:block sticky z-20 bg-[var(--bg-surface)] border-b border-[var(--border-color)] no-print"
+        >
           <div className="max-w-4xl mx-auto px-4 py-1.5 flex items-center justify-between gap-2">
             <div className="flex items-center gap-1 overflow-x-auto">
               {ELEMENT_ORDER.map((type) => {
@@ -1440,7 +1497,7 @@ export function ScreenplayEditor({ scriptId }: ScreenplayEditorProps) {
       <main
         id="main-content"
         className={`flex-1 py-4 md:py-8 px-2 sm:px-4 no-print ${
-          typewriterScroll ? "pb-[45vh]" : "pb-36 md:pb-16"
+          typewriterScroll ? "pb-[45vh]" : "pb-36 lg:pb-16"
         }`}
       >
         <div

@@ -9,6 +9,7 @@ interface SuggestionStripProps {
   onPickCandidate: (bengali: string) => void;
   onPickOriginalRoman: () => void;
   onPickAutocomplete: (value: string) => void;
+  fontFamily?: string;
 }
 
 export function SuggestionStrip({
@@ -17,6 +18,7 @@ export function SuggestionStrip({
   onPickCandidate,
   onPickOriginalRoman,
   onPickAutocomplete,
+  fontFamily = "var(--sp-font-screenplay)",
 }: SuggestionStripProps) {
   const hasCandidates = suggestion.active && suggestion.candidates.length > 0;
   const hasAutocomplete = autocompleteItems.length > 0;
@@ -39,7 +41,7 @@ export function SuggestionStrip({
               onMouseDown={(e) => e.preventDefault()}
               onClick={() => onPickCandidate(cand.bengali)}
               className="min-h-[44px] px-3 py-1.5 rounded-lg text-sm font-medium shrink-0 border border-[var(--border-color)] bg-[var(--bg-app)] hover:bg-[var(--accent-soft)] active:scale-95 transition"
-              style={{ fontFamily: 'var(--sp-font-screenplay)' }}
+              style={{ fontFamily }}
             >
               {cand.bengali}
             </button>
