@@ -22,16 +22,35 @@ export function FindReplaceBar({ editor, open, onClose }: FindReplaceBarProps) {
     if (!query) return [];
     const matches: Array<{ from: number; to: number }> = [];
     const lowerQ = query.toLowerCase();
+
     editor.state.doc.descendants((node, pos) => {
-      if (node.isText && node.text) {
-        const lowerT = node.text.toLowerCase();
-        let idx = lowerT.indexOf(lowerQ);
-        while (idx !== -1) {
-          matches.push({ from: pos + idx, to: pos + idx + query.length });
-          idx = lowerT.indexOf(lowerQ, idx + query.length);
+      if (!node.isTextblock) return;
+      let flat = "";
+      const posMap: number[] = [];
+
+      node.descendants((child, childOffset) => {
+        if (child.isText && child.text) {
+          const textStart = pos + 1 + childOffset;
+          for (let i = 0; i < child.text.length; i++) {
+            flat += child.text[i];
+            posMap.push(textStart + i);
+          }
         }
+      });
+
+      if (!flat) return false;
+      const lowerT = flat.toLowerCase();
+      let idx = lowerT.indexOf(lowerQ);
+      while (idx !== -1) {
+        const endIdx = idx + query.length - 1;
+        if (posMap[idx] !== undefined && posMap[endIdx] !== undefined) {
+          matches.push({ from: posMap[idx], to: posMap[endIdx] + 1 });
+        }
+        idx = lowerT.indexOf(lowerQ, idx + query.length);
       }
+      return false;
     });
+
     return matches;
   };
 

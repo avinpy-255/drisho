@@ -1,9 +1,71 @@
 "use client";
 
-import React, { useMemo, useState } from "react";
+import React, { useEffect, useMemo, useState } from "react";
 import { GitCompare, History, RotateCcw, X } from "lucide-react";
 import { computeStoryStats, extractChapters } from "@/lib/story/helpers";
-import type { ScriptDocument, VersionRecord } from "@/lib/types";
+import type { ScriptDocument, StoryBlock, VersionRecord } from "@/lib/types";
+
+interface StoryDiffRow {
+  status: "added" | "removed" | "changed";
+  before: string;
+  after: string;
+}
+
+function diffStoryBlocksLcs(
+  oldBlocks: readonly StoryBlock[],
+  newBlocks: readonly StoryBlock[],
+): StoryDiffRow[] {
+  const m = oldBlocks.length;
+  const n = newBlocks.length;
+  const keyOf = (b: StoryBlock) => `${b.type}\u0000${b.text}`;
+  const dp: number[][] = Array.from({ length: m + 1 }, () => new Array<number>(n + 1).fill(0));
+
+  for (let i = m - 1; i >= 0; i--) {
+    for (let j = n - 1; j >= 0; j--) {
+      if (keyOf(oldBlocks[i]) === keyOf(newBlocks[j])) {
+        dp[i][j] = dp[i + 1][j + 1] + 1;
+      } else {
+        dp[i][j] = Math.max(dp[i + 1][j], dp[i][j + 1]);
+      }
+    }
+  }
+
+  const raw: Array<{ status: "added" | "removed"; text: string }> = [];
+  let i = 0;
+  let j = 0;
+  while (i < m && j < n) {
+    if (keyOf(oldBlocks[i]) === keyOf(newBlocks[j])) {
+      i += 1;
+      j += 1;
+    } else if (dp[i + 1][j] >= dp[i][j + 1]) {
+      raw.push({ status: "removed", text: oldBlocks[i].text });
+      i += 1;
+    } else {
+      raw.push({ status: "added", text: newBlocks[j].text });
+      j += 1;
+    }
+  }
+  while (i < m) raw.push({ status: "removed", text: oldBlocks[i++].text });
+  while (j < n) raw.push({ status: "added", text: newBlocks[j++].text });
+
+  const rows: StoryDiffRow[] = [];
+  let k = 0;
+  while (k < raw.length) {
+    const cur = raw[k];
+    const next = raw[k + 1];
+    if (cur.status === "removed" && next?.status === "added") {
+      rows.push({ status: "changed", before: cur.text, after: next.text });
+      k += 2;
+    } else if (cur.status === "removed") {
+      if (cur.text) rows.push({ status: "removed", before: cur.text, after: "" });
+      k += 1;
+    } else {
+      if (cur.text) rows.push({ status: "added", before: "", after: cur.text });
+      k += 1;
+    }
+  }
+  return rows;
+}
 
 interface StoryVersionsDialogProps {
   open: boolean;
@@ -45,20 +107,17 @@ export function StoryVersionsDialog({
 
   const diffRows = useMemo(() => {
     if (!leftDoc) return [];
-    const oldBlocks = leftDoc.storyBlocks ?? [];
-    const newBlocks = currentDoc.storyBlocks ?? [];
-    const maxLen = Math.max(oldBlocks.length, newBlocks.length);
-    const rows: Array<{ status: "same" | "added" | "removed" | "changed"; before: string; after: string }> = [];
-    for (let i = 0; i < maxLen; i++) {
-      const a = oldBlocks[i]?.text ?? "";
-      const b = newBlocks[i]?.text ?? "";
-      if (a === b) continue;
-      if (!a && b) rows.push({ status: "added", before: "", after: b });
-      else if (a && !b) rows.push({ status: "removed", before: a, after: "" });
-      else rows.push({ status: "changed", before: a, after: b });
-    }
-    return rows;
+    return diffStoryBlocksLcs(leftDoc.storyBlocks ?? [], currentDoc.storyBlocks ?? []);
   }, [leftDoc, currentDoc]);
+
+  useEffect(() => {
+    if (!open) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === "Escape") onClose();
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [open, onClose]);
 
   const snapshotChapters = useMemo(() => {
     const snap = versions.find((v) => v.id === effectiveChapId);
@@ -267,3 +326,4 @@ export function StoryVersionsDialog({
     </div>
   );
 }
+

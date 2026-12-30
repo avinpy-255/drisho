@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useMemo } from "react";
+import React, { useEffect, useMemo } from "react";
 import { BarChart3, Target, X } from "lucide-react";
 import {
   computeDailyGoalProgress,
@@ -34,6 +34,15 @@ export function StoryStatsModal({
     () => computeDailyGoalProgress(wordsWrittenToday, dailyWordGoal),
     [wordsWrittenToday, dailyWordGoal],
   );
+
+  useEffect(() => {
+    if (!open) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === "Escape") onClose();
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [open, onClose]);
 
   if (!open) return null;
 
@@ -163,3 +172,4 @@ export function StoryStatsModal({
     </div>
   );
 }
+

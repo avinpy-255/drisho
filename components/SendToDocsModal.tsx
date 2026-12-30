@@ -8,7 +8,7 @@ import {
   signInGoogle,
   type SendToDocsResult,
 } from "@/lib/google";
-import type { AppSettings, ScriptRecord } from "@/lib/types";
+import { getDocumentKind, type AppSettings, type ScriptRecord } from "@/lib/types";
 
 interface SendToDocsModalProps {
   open: boolean;
@@ -59,6 +59,8 @@ export function SendToDocsModal({
   }, [open, settings.showSceneNumbers, settings.showTitlePage, onClose]);
 
   if (!open || !script) return null;
+
+  const isStory = getDocumentKind(script) === "story";
 
   const handleConnect = async () => {
     setBusy(true);
@@ -131,9 +133,9 @@ export function SendToDocsModal({
 
         <p className="text-xs text-[var(--text-secondary)] bg-[var(--bg-app)] border border-[var(--border-color)] rounded-xl p-3">
           One-way export to <code className="font-mono">Drisho/Docs</code> in your Drive using{" "}
-          <code className="font-mono">Courier Prime</code> &amp;{" "}
-          <code className="font-mono">Noto Sans Bengali</code>. Private notes are excluded, and
-          edits made in Google Docs are not brought back.
+          <code className="font-mono">{isStory ? "Lora" : "Courier Prime"}</code> &amp;{" "}
+          <code className="font-mono">{isStory ? "Noto Serif Bengali" : "Noto Sans Bengali"}</code>
+          . Private notes are excluded, and edits made in Google Docs are not brought back.
         </p>
 
         <div className="space-y-2.5 text-sm">
@@ -147,15 +149,17 @@ export function SendToDocsModal({
             />
           </label>
 
-          <label className="flex items-center justify-between gap-3 cursor-pointer">
-            <span>Include scene numbers</span>
-            <input
-              type="checkbox"
-              checked={includeSceneNumbers}
-              onChange={(e) => setIncludeSceneNumbers(e.target.checked)}
-              className="w-4 h-4 accent-[var(--accent)]"
-            />
-          </label>
+          {!isStory && (
+            <label className="flex items-center justify-between gap-3 cursor-pointer">
+              <span>Include scene numbers</span>
+              <input
+                type="checkbox"
+                checked={includeSceneNumbers}
+                onChange={(e) => setIncludeSceneNumbers(e.target.checked)}
+                className="w-4 h-4 accent-[var(--accent)]"
+              />
+            </label>
+          )}
         </div>
 
         {script.linkedDoc && (

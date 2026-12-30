@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useMemo, useState } from "react";
+import React, { useEffect, useMemo, useState } from "react";
 import { BookOpen, Search, X } from "lucide-react";
 import { extractChapters } from "@/lib/story/helpers";
 import type { ScriptDocument } from "@/lib/types";
@@ -28,6 +28,15 @@ export function ChapterNavigator({
       (c) => c.title.toLowerCase().includes(q) || String(c.index).includes(q),
     );
   }, [chapters, query]);
+
+  useEffect(() => {
+    if (!open) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === "Escape") onClose();
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [open, onClose]);
 
   if (!open) return null;
 
@@ -119,3 +128,4 @@ export function ChapterNavigator({
     </div>
   );
 }
+
