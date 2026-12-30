@@ -402,4 +402,67 @@ describe("v3 Google Drive bidirectional sync engine (Milestone 4)", () => {
 
     fetchSpy.mockRestore();
   });
+
+  it("preserves Story kind and chapterMeta on Drive conflict copy", async () => {
+    const server = createMockDriveServer();
+    const fetchSpy = vi.spyOn(globalThis, "fetch").mockImplementation(server.fetchMock);
+
+    const deviceA = createDeviceStore("drive");
+    const deviceB = createDeviceStore("drive");
+
+    const baseStory: ScriptRecord = {
+      id: "st-conflict",
+      userId: "local",
+      title: "গল্পের দ্বন্দ্ব",
+      kind: "story",
+      revision: 1,
+      createdAt: "2026-12-25T09:00:00.000Z",
+      updatedAt: "2026-12-25T09:00:00.000Z",
+      deletedAt: null,
+      dirty: true,
+      syncTarget: "drive",
+      content: {
+        schema: 1,
+        kind: "story",
+        blocks: [],
+        storyBlocks: [
+          { id: "c1", type: "chapter", text: "প্রথম" },
+          { id: "p1", type: "paragraph", text: "মূল লেখা।" },
+        ],
+        chapterMeta: {
+          c1: { status: "done", color: "emerald", summary: "Intro" },
+        },
+      },
+    };
+
+    deviceA.scripts.set(baseStory.id, baseStory);
+    activeDevice = deviceA;
+    await syncAllWithDrive({ accessToken: "tok", deviceLabel: "laptop" });
+
+    activeDevice = deviceB;
+    await syncAllWithDrive({ accessToken: "tok", deviceLabel: "phone" });
+
+    const editedA = structuredClone(deviceA.scripts.get("st-conflict")!);
+    editedA.content.storyBlocks![1].text = "ল্যাপটপ সংস্করণ।";
+    editedA.dirty = true;
+    deviceA.scripts.set(editedA.id, editedA);
+
+    const editedB = structuredClone(deviceB.scripts.get("st-conflict")!);
+    editedB.content.storyBlocks![1].text = "ফোন সংস্করণ।";
+    editedB.dirty = true;
+    deviceB.scripts.set(editedB.id, editedB);
+
+    activeDevice = deviceA;
+    await syncAllWithDrive({ accessToken: "tok", deviceLabel: "laptop" });
+
+    activeDevice = deviceB;
+    const syncB = await syncAllWithDrive({ accessToken: "tok", deviceLabel: "phone" });
+    expect(syncB.conflicts).toHaveLength(1);
+    const conflict = syncB.conflicts[0];
+    expect(conflict.kind).toBe("story");
+    expect(conflict.content.kind).toBe("story");
+    expect(conflict.content.chapterMeta?.c1?.summary).toBe("Intro");
+
+    fetchSpy.mockRestore();
+  });
 });

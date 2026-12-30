@@ -173,6 +173,64 @@ describe("document kind & story mode core", () => {
     expect(decoded.sidecarMissing).toBe(false);
   });
 
+  it("preserves private note blocks and reconciles chapterMeta across .md + sidecar round-trips", () => {
+    const story: ScriptRecord = {
+      id: "story-notes-001",
+      userId: "local",
+      title: "গোপন নোট",
+      kind: "story",
+      revision: 1,
+      createdAt: "2026-12-28T10:00:00.000Z",
+      updatedAt: "2026-12-28T12:00:00.000Z",
+      deletedAt: null,
+      content: {
+        schema: 1,
+        kind: "story",
+        blocks: [],
+        storyBlocks: [
+          { id: "c1", type: "chapter", text: "প্রথম অধ্যায়" },
+          { id: "n1", type: "note", text: "PRIVATE_EDITOR_NOTE" },
+          { id: "p1", type: "paragraph", text: "মূল গল্পের লাইন।" },
+          { id: "c2", type: "chapter", text: "দ্বিতীয় অধ্যায়" },
+          { id: "p2", type: "paragraph", text: "দ্বিতীয় অংশ।" },
+        ],
+        chapterMeta: {
+          c1: { status: "done", color: "emerald", summary: "First" },
+          c2: { status: "draft", color: "amber", summary: "Second" },
+        },
+      },
+    };
+
+    const bundle = serializeScriptToFiles(story, []);
+    expect(bundle.primaryContent).not.toContain("PRIVATE_EDITOR_NOTE");
+
+    const decoded = deserializeScriptFromFiles({
+      fountainText: bundle.primaryContent,
+      sidecarText: bundle.sidecarContent,
+      filename: bundle.primaryPath,
+    });
+
+    const notes = decoded.script.content.storyBlocks?.filter((b) => b.type === "note") ?? [];
+    expect(notes).toHaveLength(1);
+    expect(notes[0].text).toBe("PRIVATE_EDITOR_NOTE");
+    expect(decoded.script.content.chapterMeta?.c1?.summary).toBe("First");
+    expect(decoded.script.content.chapterMeta?.c2?.summary).toBe("Second");
+    expect(decoded.sidecarStale).toBe(false);
+
+    // Simulate external edit to .md (chapter heading changed + extra paragraph)
+    const externallyEditedMd = bundle.primaryContent.replace("দ্বিতীয় অংশ।", "পরিবর্তিত দ্বিতীয় অংশ।\n\nনতুন লাইন।");
+    const decodedEdited = deserializeScriptFromFiles({
+      fountainText: externallyEditedMd,
+      sidecarText: bundle.sidecarContent,
+      filename: bundle.primaryPath,
+    });
+    expect(decodedEdited.script.content.storyBlocks?.some((b) => b.text === "PRIVATE_EDITOR_NOTE")).toBe(true);
+    expect(Object.values(decodedEdited.script.content.chapterMeta ?? {}).map((m) => m.summary)).toEqual([
+      "First",
+      "Second",
+    ]);
+  });
+
   it("builds Google Docs requests mapping chapters to HEADING_1 and omitting notes", () => {
     const doc: ScriptDocument = {
       schema: 1,

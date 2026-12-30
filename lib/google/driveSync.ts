@@ -12,7 +12,10 @@ import {
   saveScriptLocal,
   setStorageMeta,
 } from "@/lib/sync/idb";
-import type { ScriptRecord } from "@/lib/types";
+import {
+  getDocumentKind,
+  type ScriptRecord,
+} from "@/lib/types";
 import { getValidGoogleToken } from "./auth";
 import {
   downloadDriveFileText,
@@ -417,6 +420,7 @@ export async function syncAllWithDrive(options?: {
       id: createUuid(),
       userId: local.userId,
       title: conflictTitle,
+      kind: getDocumentKind(local),
       content: structuredClone(local.content),
       revision: 1,
       createdAt: now,

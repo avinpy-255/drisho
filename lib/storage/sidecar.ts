@@ -10,9 +10,15 @@ import {
   type ScriptBlock,
   type ScriptDocument,
   type ScriptRecord,
+  type StoryBlock,
   type SyncTarget,
   type VersionRecord,
 } from "@/lib/types";
+
+export interface DrishoNoteRef {
+  afterIndex: number;
+  block: StoryBlock;
+}
 
 export interface DrishoSnapshotRef {
   id: string;
@@ -34,6 +40,7 @@ export interface DrishoSidecar {
   driveMeta?: GoogleDriveFileMeta;
   sceneMeta?: Record<string, SceneMeta>;
   chapterMeta?: Record<string, SceneMeta>;
+  notes?: DrishoNoteRef[];
   tiptap?: unknown;
   snapshots?: DrishoSnapshotRef[];
 }
@@ -222,6 +229,18 @@ export function serializeScriptToFiles(
     ),
   }));
 
+  const notes: DrishoNoteRef[] = [];
+  if (kind === "story") {
+    let nonNoteCount = 0;
+    for (const block of normDoc.storyBlocks ?? []) {
+      if (block.type === "note") {
+        notes.push({ afterIndex: nonNoteCount, block });
+      } else if (block.type === "sceneBreak" || block.text.trim().length > 0) {
+        nonNoteCount += 1;
+      }
+    }
+  }
+
   const sidecar: DrishoSidecar = {
     schema: 1,
     kind,
@@ -236,6 +255,7 @@ export function serializeScriptToFiles(
     ...(script.driveMeta ? { driveMeta: script.driveMeta } : {}),
     ...(normDoc.sceneMeta ? { sceneMeta: normDoc.sceneMeta } : {}),
     ...(normDoc.chapterMeta ? { chapterMeta: normDoc.chapterMeta } : {}),
+    ...(notes.length > 0 ? { notes } : {}),
     ...(normDoc.tiptap !== undefined ? { tiptap: normDoc.tiptap } : {}),
     snapshots: versions.slice(0, 50).map((v) => ({
       id: v.id,
@@ -254,6 +274,121 @@ export function serializeScriptToFiles(
     sidecarPath: `${baseName}.drisho.json`,
     sidecarContent: JSON.stringify(sidecar, null, 2),
     snapshotFiles,
+  };
+}
+
+function extractNotesFromSidecar(sidecar: Partial<DrishoSidecar>): DrishoNoteRef[] {
+  if (Array.isArray(sidecar.notes) && sidecar.notes.length > 0) {
+    return sidecar.notes.filter(
+      (n): n is DrishoNoteRef =>
+        Boolean(n && typeof n.afterIndex === "number" && n.block && n.block.type === "note"),
+    );
+  }
+  const tiptap = sidecar.tiptap as
+    | { type?: unknown; content?: Array<{ type?: string; attrs?: { id?: string }; content?: Array<{ text?: string }> }> }
+    | undefined;
+  if (!tiptap || tiptap.type !== "doc" || !Array.isArray(tiptap.content)) {
+    return [];
+  }
+  const extracted: DrishoNoteRef[] = [];
+  let nonNoteCount = 0;
+  for (const node of tiptap.content) {
+    if (!node || typeof node !== "object") continue;
+    const text = (node.content ?? []).map((c) => c.text ?? "").join("");
+    if (node.type === "storyNote") {
+      extracted.push({
+        afterIndex: nonNoteCount,
+        block: {
+          id: node.attrs?.id || `note-${extracted.length + 1}`,
+          type: "note",
+          text,
+        },
+      });
+    } else if (node.type === "sceneBreak" || text.trim().length > 0) {
+      nonNoteCount += 1;
+    }
+  }
+  return extracted;
+}
+
+function mergeStoryNotes(blocks: StoryBlock[], notes: readonly DrishoNoteRef[]): StoryBlock[] {
+  if (notes.length === 0) return blocks;
+  const merged = [...blocks];
+  const sorted = [...notes].sort((a, b) => a.afterIndex - b.afterIndex);
+  let inserted = 0;
+  for (const entry of sorted) {
+    const pos = Math.max(0, Math.min(entry.afterIndex + inserted, merged.length));
+    merged.splice(pos, 0, entry.block);
+    inserted += 1;
+  }
+  return merged;
+}
+
+function reconcileChapterMeta(
+  storyBlocks: StoryBlock[],
+  sidecar: Partial<DrishoSidecar>,
+): { chapterMeta?: Record<string, SceneMeta>; stale: boolean } {
+  const sourceMeta = sidecar.chapterMeta;
+  if (!sourceMeta || Object.keys(sourceMeta).length === 0) {
+    return { chapterMeta: undefined, stale: false };
+  }
+
+  const chapters = storyBlocks.filter((b) => b.type === "chapter");
+  if (chapters.length === 0) {
+    return { chapterMeta: undefined, stale: true };
+  }
+
+  if (storyBlocksMatchTiptap(storyBlocks, sidecar.tiptap)) {
+    const doc = sidecar.tiptap as {
+      content: Array<{
+        type?: string;
+        attrs?: { id?: string };
+        content?: Array<{ text?: string }>;
+      }>;
+    };
+    const tiptapIds: string[] = [];
+    for (const node of doc.content) {
+      if (node.type === "storyNote") continue;
+      if (node.type === "sceneBreak") {
+        tiptapIds.push(node.attrs?.id || "");
+        continue;
+      }
+      const txt = (node.content ?? []).map((c) => c.text ?? "").join("").trim();
+      if (txt.length > 0) {
+        tiptapIds.push(node.attrs?.id || "");
+      }
+    }
+    const nonEmptyBlocks = storyBlocks.filter(
+      (b) => b.type !== "note" && (b.type === "sceneBreak" || b.text.trim().length > 0),
+    );
+    if (tiptapIds.length === nonEmptyBlocks.length) {
+      for (let i = 0; i < nonEmptyBlocks.length; i++) {
+        if (tiptapIds[i]) nonEmptyBlocks[i].id = tiptapIds[i];
+      }
+      return { chapterMeta: sourceMeta, stale: false };
+    }
+  }
+
+  const metaPairs = Object.entries(sourceMeta);
+  if (sidecar.tiptap === undefined && chapters.length === metaPairs.length) {
+    const out: Record<string, SceneMeta> = {};
+    for (let i = 0; i < metaPairs.length; i++) {
+      const [origId, meta] = metaPairs[i];
+      chapters[i].id = origId;
+      out[origId] = meta;
+    }
+    return { chapterMeta: out, stale: false };
+  }
+
+  const out: Record<string, SceneMeta> = {};
+  const metaEntries = Object.values(sourceMeta);
+  const count = Math.min(chapters.length, metaEntries.length);
+  for (let i = 0; i < count; i++) {
+    out[chapters[i].id] = metaEntries[i];
+  }
+  return {
+    chapterMeta: Object.keys(out).length > 0 ? out : undefined,
+    stale: true,
   };
 }
 
@@ -367,14 +502,21 @@ export function deserializeScriptFromFiles(options: {
     }
 
     const tiptapMatches = storyBlocksMatchTiptap(storyBlocks, sidecar.tiptap);
-    const sidecarStale = sidecar.tiptap !== undefined && !tiptapMatches;
+    const { chapterMeta, stale: chapterMetaStale } = reconcileChapterMeta(
+      storyBlocks,
+      sidecar,
+    );
+    const preservedNotes = extractNotesFromSidecar(sidecar);
+    const mergedStoryBlocks = mergeStoryNotes(storyBlocks, preservedNotes);
+    const sidecarStale =
+      (sidecar.tiptap !== undefined && !tiptapMatches) || chapterMetaStale;
     const doc: ScriptDocument = {
       schema: 1,
       kind: "story",
       blocks: [],
-      storyBlocks,
+      storyBlocks: mergedStoryBlocks,
       ...(tiptapMatches && sidecar.tiptap !== undefined ? { tiptap: sidecar.tiptap } : {}),
-      ...(sidecar.chapterMeta ? { chapterMeta: sidecar.chapterMeta } : {}),
+      ...(chapterMeta ? { chapterMeta } : {}),
     };
 
     return {
