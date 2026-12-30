@@ -1,4 +1,4 @@
-import type { ScriptDocument } from "@/lib/types";
+import type { ScriptDocument, StoryBlock } from "@/lib/types";
 
 const BENGALI_SPAN_RE = /[\u0980-\u09FF][\u0980-\u09FF\s।॥.,!?;:'"()\-–—…]*/g;
 
@@ -60,6 +60,7 @@ export function buildStoryGoogleDocsRequests(
       pageBreakBefore?: boolean;
       pageBreakAfter?: boolean;
       fontSize?: number;
+      runs?: StoryBlock["runs"];
     } = {},
   ) => {
     if (opts.pageBreakBefore) {
@@ -71,7 +72,16 @@ export function buildStoryGoogleDocsRequests(
       cursor += 1;
     }
 
-    const text = `${rawText.normalize("NFC")}\n`;
+    const normalizedRuns =
+      opts.runs && opts.runs.length > 0
+        ? opts.runs
+            .map((r) => ({ ...r, text: r.text.normalize("NFC") }))
+            .filter((r) => r.text.length > 0)
+        : null;
+    const bodyText = normalizedRuns
+      ? normalizedRuns.map((r) => r.text).join("")
+      : rawText.normalize("NFC");
+    const text = `${bodyText}\n`;
     const startIndex = cursor;
     const endIndex = startIndex + text.length;
 
@@ -114,19 +124,51 @@ export function buildStoryGoogleDocsRequests(
         },
       });
 
+      const runRanges: Array<{ start: number; end: number; bold: boolean; italic: boolean }> = [];
+      if (normalizedRuns) {
+        let offset = 0;
+        for (const run of normalizedRuns) {
+          const rStart = startIndex + offset;
+          const rEnd = rStart + run.text.length;
+          const isBold = Boolean(opts.bold || run.bold);
+          const isItalic = Boolean(opts.italic || run.italic);
+          runRanges.push({ start: rStart, end: rEnd, bold: isBold, italic: isItalic });
+          if (run.bold || run.italic) {
+            requests.push({
+              updateTextStyle: {
+                range: { startIndex: rStart, endIndex: rEnd },
+                textStyle: {
+                  bold: isBold,
+                  italic: isItalic,
+                  weightedFontFamily: {
+                    fontFamily: "Lora",
+                    weight: isBold ? 700 : 400,
+                  },
+                },
+                fields: "bold,italic,weightedFontFamily",
+              },
+            });
+          }
+          offset += run.text.length;
+        }
+      }
+
       const bodyOnly = text.slice(0, -1);
       BENGALI_SPAN_RE.lastIndex = 0;
       let match: RegExpExecArray | null;
       while ((match = BENGALI_SPAN_RE.exec(bodyOnly)) !== null) {
         const spanStart = startIndex + match.index;
         const spanEnd = spanStart + match[0].length;
+        const overlapsBold =
+          Boolean(opts.bold) ||
+          runRanges.some((rr) => rr.bold && rr.start < spanEnd && rr.end > spanStart);
         requests.push({
           updateTextStyle: {
             range: { startIndex: spanStart, endIndex: spanEnd },
             textStyle: {
               weightedFontFamily: {
                 fontFamily: "Noto Serif Bengali",
-                weight: opts.bold ? 700 : 400,
+                weight: overlapsBold ? 700 : 400,
               },
             },
             fields: "weightedFontFamily",
@@ -190,6 +232,7 @@ export function buildStoryGoogleDocsRequests(
         bold: true,
         fontSize: 18,
         pageBreakBefore: chapterSeen,
+        runs: block.runs,
       });
       chapterSeen = true;
     } else if (block.type === "blockquote") {
@@ -198,14 +241,17 @@ export function buildStoryGoogleDocsRequests(
         spaceAbovePt: 10,
         spaceBelowPt: 10,
         italic: true,
+        runs: block.runs,
       });
     } else {
       appendParagraph(text, {
         spaceAbovePt: 0,
         spaceBelowPt: 8,
+        runs: block.runs,
       });
     }
   }
 
   return requests;
 }
+

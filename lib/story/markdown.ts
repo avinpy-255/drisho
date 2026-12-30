@@ -1,6 +1,66 @@
 import type { ScriptDocument, StoryBlock } from "@/lib/types";
 import { createStoryBlockId } from "./helpers";
 
+function escapeProseLeadingSyntax(markdown: string): string {
+  return markdown
+    .split("\n")
+    .map((line) => {
+      if (/^\s*(?:#{1,6}\s|>)/.test(line)) {
+        return `\\${line}`;
+      }
+      if (/^\s*(?:---|\*\*\*|___)\s*$/.test(line)) {
+        return `\\${line}`;
+      }
+      return line;
+    })
+    .join("\n");
+}
+
+function unescapeProseLeadingSyntax(line: string): string {
+  return line.replace(/^(\s*)\\(#{1,6}\s|>|---|\*\*\*|___)/, "$1$2");
+}
+
+function parseInlineMarkdownRuns(raw: string): {
+  text: string;
+  runs?: StoryBlock["runs"];
+} {
+  const input = raw.normalize("NFC");
+  const tokenRe = /(\*\*\*([^*]+?)\*\*\*|\*\*([^*]+?)\*\*|\*([^*]+?)\*)/g;
+  const runs: NonNullable<StoryBlock["runs"]> = [];
+  let lastIndex = 0;
+  let hasFormatting = false;
+  let match: RegExpExecArray | null;
+
+  while ((match = tokenRe.exec(input)) !== null) {
+    if (match.index > lastIndex) {
+      runs.push({ text: input.slice(lastIndex, match.index) });
+    }
+    if (match[2] !== undefined) {
+      hasFormatting = true;
+      runs.push({ text: match[2], bold: true, italic: true });
+    } else if (match[3] !== undefined) {
+      hasFormatting = true;
+      runs.push({ text: match[3], bold: true });
+    } else if (match[4] !== undefined) {
+      hasFormatting = true;
+      runs.push({ text: match[4], italic: true });
+    }
+    lastIndex = match.index + match[0].length;
+  }
+
+  if (lastIndex < input.length) {
+    runs.push({ text: input.slice(lastIndex) });
+  }
+
+  if (!hasFormatting) {
+    return { text: input };
+  }
+  return {
+    text: runs.map((r) => r.text).join(""),
+    runs: runs.filter((r) => r.text.length > 0),
+  };
+}
+
 function renderRunsToMarkdown(block: StoryBlock): string {
   if (!block.runs || block.runs.length === 0) {
     return block.text.normalize("NFC");
@@ -66,7 +126,7 @@ export function exportStoryToMarkdown(
         );
         break;
       case "paragraph":
-        parts.push(text);
+        parts.push(escapeProseLeadingSyntax(text));
         break;
     }
   }
@@ -118,7 +178,7 @@ export function exportStoryToTxt(
         );
         break;
       case "paragraph":
-        parts.push(text);
+        parts.push(escapeProseLeadingSyntax(text));
         break;
     }
   }
@@ -167,9 +227,15 @@ export function parseStoryMarkdown(markdown: string): {
 
   const flushPara = () => {
     if (paraBuffer.length > 0) {
-      const joined = paraBuffer.join("\n").trim();
+      const joined = paraBuffer.map(unescapeProseLeadingSyntax).join("\n").trim();
       if (joined) {
-        blocks.push({ id: createStoryBlockId(), type: "paragraph", text: joined });
+        const parsed = parseInlineMarkdownRuns(joined);
+        blocks.push({
+          id: createStoryBlockId(),
+          type: "paragraph",
+          text: parsed.text,
+          ...(parsed.runs ? { runs: parsed.runs } : {}),
+        });
       }
       paraBuffer = [];
     }
@@ -179,7 +245,13 @@ export function parseStoryMarkdown(markdown: string): {
     if (quoteBuffer.length > 0) {
       const joined = quoteBuffer.join("\n").trim();
       if (joined) {
-        blocks.push({ id: createStoryBlockId(), type: "blockquote", text: joined });
+        const parsed = parseInlineMarkdownRuns(joined);
+        blocks.push({
+          id: createStoryBlockId(),
+          type: "blockquote",
+          text: parsed.text,
+          ...(parsed.runs ? { runs: parsed.runs } : {}),
+        });
       }
       quoteBuffer = [];
     }
@@ -194,6 +266,12 @@ export function parseStoryMarkdown(markdown: string): {
       continue;
     }
 
+    if (/^\\(?:---|___|\*\*\*)\s*$/.test(trimmed)) {
+      flushQuote();
+      paraBuffer.push(rawLine);
+      continue;
+    }
+
     if (/^(?:---|\*\*\*|___)\s*$/.test(trimmed)) {
       flushPara();
       flushQuote();
@@ -201,12 +279,17 @@ export function parseStoryMarkdown(markdown: string): {
       continue;
     }
 
-    const headingMatch = rawLine.match(/^#\s+(.+)$/);
+    const headingMatch = rawLine.match(/^#{1,3}\s+(.+)$/);
     if (headingMatch) {
       flushPara();
       flushQuote();
-      const headingText = headingMatch[1].trim();
-      blocks.push({ id: createStoryBlockId(), type: "chapter", text: headingText });
+      const parsed = parseInlineMarkdownRuns(headingMatch[1].trim());
+      blocks.push({
+        id: createStoryBlockId(),
+        type: "chapter",
+        text: parsed.text,
+        ...(parsed.runs ? { runs: parsed.runs } : {}),
+      });
       continue;
     }
 
@@ -239,3 +322,4 @@ export function parseStoryMarkdown(markdown: string): {
     },
   };
 }
+

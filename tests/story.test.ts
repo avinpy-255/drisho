@@ -253,5 +253,85 @@ describe("document kind & story mode core", () => {
     expect(json).toContain("Noto Serif Bengali");
     expect(json).not.toContain("DO_NOT_EXPORT");
   });
+
+  it("round-trips inline markdown bold/italic runs, headings, and escaped leading syntax", () => {
+    const doc: ScriptDocument = {
+      schema: 1,
+      kind: "story",
+      blocks: [],
+      storyBlocks: [
+        { id: "c1", type: "chapter", text: "প্রথম অধ্যায়" },
+        {
+          id: "p1",
+          type: "paragraph",
+          text: "এটা গাঢ়, এটা বাঁকা এবং এটা দুটোই।",
+          runs: [
+            { text: "এটা " },
+            { text: "গাঢ়", bold: true },
+            { text: ", এটা " },
+            { text: "বাঁকা", italic: true },
+            { text: " এবং এটা " },
+            { text: "দুটোই", bold: true, italic: true },
+            { text: "।" },
+          ],
+        },
+        { id: "p2", type: "paragraph", text: "# Not a heading" },
+        { id: "p3", type: "paragraph", text: "> Not a quote" },
+        { id: "p4", type: "paragraph", text: "---" },
+      ],
+    };
+
+    const md = exportStoryToMarkdown(doc, { includeFrontmatter: false });
+    expect(md).toContain("\\# Not a heading");
+    expect(md).toContain("\\> Not a quote");
+    expect(md).toContain("\\---");
+
+    const parsed = parseStoryMarkdown(md + "\n\n## দ্বিতীয়\n\n### তৃতীয়\n");
+    const blocks = parsed.document.storyBlocks ?? [];
+    expect(blocks[0].type).toBe("chapter");
+    expect(blocks[1].text).toBe("এটা গাঢ়, এটা বাঁকা এবং এটা দুটোই।");
+    expect(blocks[1].runs?.some((r) => r.bold && r.text === "গাঢ়")).toBe(true);
+    expect(blocks[1].runs?.some((r) => r.italic && r.text === "বাঁকা")).toBe(true);
+    expect(blocks[1].runs?.some((r) => r.bold && r.italic && r.text === "দুটোই")).toBe(true);
+    expect(blocks[2]).toMatchObject({ type: "paragraph", text: "# Not a heading" });
+    expect(blocks[3]).toMatchObject({ type: "paragraph", text: "> Not a quote" });
+    expect(blocks[4]).toMatchObject({ type: "paragraph", text: "---" });
+    expect(blocks[5]).toMatchObject({ type: "chapter", text: "দ্বিতীয়" });
+    expect(blocks[6]).toMatchObject({ type: "chapter", text: "তৃতীয়" });
+
+    const reqs = buildStoryGoogleDocsRequests(doc, { title: "Runs Test" });
+    const reqJson = JSON.stringify(reqs);
+    expect(reqJson).toContain('"bold":true');
+    expect(reqJson).toContain('"italic":true');
+  });
+
+  it("includes preamble blocks in chapter outline and restores deleted chapters near original position", () => {
+    const docWithPreamble: ScriptDocument = {
+      schema: 1,
+      kind: "story",
+      blocks: [],
+      storyBlocks: [
+        { id: "pre1", type: "paragraph", text: "শুরুর ভূমিকা অংশ।" },
+        { id: "c1", type: "chapter", text: "অধ্যায় এক" },
+        { id: "p1", type: "paragraph", text: "গল্প শুরু।" },
+      ],
+    };
+    const outline = extractChapters(docWithPreamble);
+    expect(outline).toHaveLength(2);
+    expect(outline[0].id).toBe("pre1");
+    expect(outline[0].wordCount).toBe(3);
+
+    const snapshot = [
+      { id: "c1", type: "chapter" as const, text: "Ch 1" },
+      { id: "p1", type: "paragraph" as const, text: "One" },
+      { id: "c2", type: "chapter" as const, text: "Ch 2" },
+      { id: "p2", type: "paragraph" as const, text: "Two" },
+      { id: "c3", type: "chapter" as const, text: "Ch 3" },
+      { id: "p3", type: "paragraph" as const, text: "Three" },
+    ];
+    const withoutC2 = snapshot.filter((b) => b.id !== "c2" && b.id !== "p2");
+    const restored = restoreSingleChapter(withoutC2, snapshot, "c2");
+    expect(restored?.map((b) => b.id)).toEqual(["c1", "p1", "c2", "p2", "c3", "p3"]);
+  });
 });
 

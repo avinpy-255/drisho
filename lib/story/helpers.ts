@@ -111,6 +111,7 @@ export function extractChapters(doc: ScriptDocument): ChapterOutlineItem[] {
   const blocks = doc.storyBlocks ?? [];
   const chapters: ChapterOutlineItem[] = [];
   let current: ChapterOutlineItem | null = null;
+  let preamble: ChapterOutlineItem | null = null;
 
   for (const block of blocks) {
     if (block.type === "chapter") {
@@ -122,13 +123,28 @@ export function extractChapters(doc: ScriptDocument): ChapterOutlineItem[] {
         paragraphCount: 0,
       };
       chapters.push(current);
-    } else if (current && block.type !== "note" && block.type !== "sceneBreak") {
-      current.wordCount += countWords(block.text);
-      current.paragraphCount += 1;
+    } else if (block.type !== "note" && block.type !== "sceneBreak") {
+      const wc = countWords(block.text);
+      if (current) {
+        current.wordCount += wc;
+        current.paragraphCount += 1;
+      } else if (wc > 0) {
+        if (!preamble) {
+          preamble = {
+            id: block.id,
+            index: 0,
+            title: "Prologue / Preamble",
+            wordCount: 0,
+            paragraphCount: 0,
+          };
+        }
+        preamble.wordCount += wc;
+        preamble.paragraphCount += 1;
+      }
     }
   }
 
-  return chapters;
+  return preamble ? [preamble, ...chapters] : chapters;
 }
 
 /**
@@ -174,20 +190,45 @@ export function restoreSingleChapter(
   chapterId: string,
 ): StoryBlock[] | null {
   const snapRanges = splitStoryIntoChapterRanges(snapshotBlocks);
-  const snapTarget = snapRanges.find((r) => r.chapterId === chapterId);
-  if (!snapTarget) return null;
+  const snapIdx = snapRanges.findIndex((r) => r.chapterId === chapterId);
+  if (snapIdx < 0) return null;
+  const snapTarget = snapRanges[snapIdx];
   const replacement = snapshotBlocks.slice(snapTarget.start, snapTarget.end);
 
   const curRanges = splitStoryIntoChapterRanges(currentBlocks);
   const curTarget = curRanges.find((r) => r.chapterId === chapterId);
-  if (!curTarget) {
-    return [...currentBlocks, ...replacement];
+  if (curTarget) {
+    return [
+      ...currentBlocks.slice(0, curTarget.start),
+      ...replacement,
+      ...currentBlocks.slice(curTarget.end),
+    ];
   }
-  return [
-    ...currentBlocks.slice(0, curTarget.start),
-    ...replacement,
-    ...currentBlocks.slice(curTarget.end),
-  ];
+
+  // Insert near original position using closest surviving neighbor chapter in snapshot.
+  const curRangeById = new Map(curRanges.map((r) => [r.chapterId, r]));
+  for (let i = snapIdx - 1; i >= 0; i--) {
+    const prevRange = curRangeById.get(snapRanges[i].chapterId);
+    if (prevRange) {
+      return [
+        ...currentBlocks.slice(0, prevRange.end),
+        ...replacement,
+        ...currentBlocks.slice(prevRange.end),
+      ];
+    }
+  }
+  for (let i = snapIdx + 1; i < snapRanges.length; i++) {
+    const nextRange = curRangeById.get(snapRanges[i].chapterId);
+    if (nextRange) {
+      return [
+        ...currentBlocks.slice(0, nextRange.start),
+        ...replacement,
+        ...currentBlocks.slice(nextRange.start),
+      ];
+    }
+  }
+
+  return [...currentBlocks, ...replacement];
 }
 
 export function storyBlocksToTiptapDoc(doc: ScriptDocument) {
@@ -247,3 +288,4 @@ export function storyBlocksToTiptapDoc(doc: ScriptDocument) {
     }),
   };
 }
+
