@@ -31,7 +31,7 @@ describe("v3 BYOK AI keystore, client, proxy allowlist, and features (Milestones
 
     const mem = new Map<string, string>();
     window.drishoDesktop = {
-      retryConnection: () => {},
+      retryConnection: () => { },
       platform: "darwin",
       aiKeys: {
         saveKey: async (p, k) => {
@@ -68,6 +68,11 @@ describe("v3 BYOK AI keystore, client, proxy allowlist, and features (Milestones
     ).toBe(true);
     expect(isAllowedAiProxyUrl("http://169.254.169.254/latest/meta-data")).toBe(false);
     expect(isAllowedAiProxyUrl("https://evil.example.com/steal")).toBe(false);
+    expect(isAllowedAiProxyUrl("https://api.openai.com/v1/files")).toBe(false);
+    expect(isAllowedAiProxyUrl("https://api.anthropic.com/v1/complete")).toBe(false);
+    expect(isAllowedAiProxyUrl("https://generativelanguage.googleapis.com/v1beta/files")).toBe(false);
+    expect(isAllowedAiProxyUrl("https://api.openai.com/v1/chat/completions?foo=bar")).toBe(false);
+    expect(isAllowedAiProxyUrl("https://user:pass@api.openai.com/v1/chat/completions")).toBe(false);
   });
 
   it("estimates tokens & cost and builds transparent prompt previews", () => {
