@@ -24,10 +24,12 @@ import { createEmptyDocument } from "@/lib/editor/helpers";
 import { createSampleScriptDocument } from "@/lib/editor/sample";
 import { parseFountain, parseStoryMarkdown } from "@/lib/export";
 import { applyDocumentTitleForMode, persistLastMode, resolveModeSwitchHref } from "@/lib/mode";
+import { getValidGoogleToken, trashDriveFile } from "@/lib/google";
 import { deleteScriptFromFolder, loadScriptsFromFolder } from "@/lib/storage";
 import { computeStoryStats, createEmptyStoryDocument } from "@/lib/story/helpers";
 import {
   deleteScriptPermanentlyLocal,
+  deleteScriptRemote,
   generateUuid,
   getAllScriptsLocal,
   getSettingsLocal,
@@ -259,8 +261,35 @@ export function LibraryView({ mode }: LibraryViewProps) {
   };
 
   const handlePermanentDelete = async (item: ScriptRecord) => {
+    const label = isStory ? "story" : "script";
+    if (
+      typeof window !== "undefined" &&
+      !window.confirm(`Permanently delete "${item.title}"? This ${label} and its snapshots cannot be recovered.`)
+    ) {
+      return;
+    }
+
     await deleteScriptPermanentlyLocal(item.id);
     await deleteScriptFromFolder(item);
+
+    // Best-effort remote deletion propagation
+    await deleteScriptRemote(item.id).catch(() => {});
+    if (item.driveMeta?.fountainFileId || item.driveMeta?.sidecarFileId) {
+      try {
+        const session = await getValidGoogleToken();
+        if (session?.accessToken) {
+          if (item.driveMeta.fountainFileId) {
+            await trashDriveFile(session.accessToken, item.driveMeta.fountainFileId).catch(() => {});
+          }
+          if (item.driveMeta.sidecarFileId) {
+            await trashDriveFile(session.accessToken, item.driveMeta.sidecarFileId).catch(() => {});
+          }
+        }
+      } catch {
+        // Ignore offline/auth errors during permanent delete cleanup
+      }
+    }
+
     await refresh();
   };
 

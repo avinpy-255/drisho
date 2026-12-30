@@ -68,7 +68,6 @@ import {
   getVersionsForScriptMerged,
   incrementDictionaryUsageLocal,
   saveLocalDraft,
-  saveScriptLocal,
   saveSettingsLocal,
   setStorageMeta,
   syncDictionaryEntryRemote,
@@ -210,6 +209,7 @@ export function StoryEditor({ storyId }: { storyId: string }) {
     setCurrentDoc(doc);
     const saved = await saveLocalDraft(rec, doc, titleRef.current);
     storyRef.current = saved;
+    setLoadedStoryState(saved);
     setSyncStatus(
       typeof navigator !== "undefined" && !navigator.onLine ? "offline" : "saved_local",
     );
@@ -408,7 +408,7 @@ export function StoryEditor({ storyId }: { storyId: string }) {
     };
   }, [storyId, editor]);
 
-  // Save on visibility hidden / beforeunload
+  // Save on visibility hidden and flush pending debounce timer on unmount
   useEffect(() => {
     const onHidden = () => {
       if (document.visibilityState === "hidden" && storyRef.current) {
@@ -416,7 +416,19 @@ export function StoryEditor({ storyId }: { storyId: string }) {
       }
     };
     window.addEventListener("visibilitychange", onHidden);
-    return () => window.removeEventListener("visibilitychange", onHidden);
+    return () => {
+      window.removeEventListener("visibilitychange", onHidden);
+      if (localSaveTimerRef.current) {
+        clearTimeout(localSaveTimerRef.current);
+        localSaveTimerRef.current = null;
+        const rec = storyRef.current;
+        const ed = editorRef.current;
+        if (rec && ed && !ed.isDestroyed) {
+          const doc = extractStoryDocument(ed, chapterMetaRef.current);
+          void saveLocalDraft(rec, doc, titleRef.current);
+        }
+      }
+    };
   }, [saveImmediately]);
 
   const handleTitleChange = (next: string) => {
@@ -516,12 +528,12 @@ export function StoryEditor({ storyId }: { storyId: string }) {
       tiptap: editor.getJSON(),
     };
     setCurrentDoc(withTiptap);
-    await saveScriptLocal({
-      ...storyRef.current,
-      content: withTiptap,
-      updatedAt: new Date().toISOString(),
-      dirty: true,
-    });
+    const saved = await saveLocalDraft(storyRef.current, withTiptap, titleRef.current);
+    storyRef.current = saved;
+    setLoadedStoryState(saved);
+    setSyncStatus(
+      typeof navigator !== "undefined" && !navigator.onLine ? "offline" : "saved_local",
+    );
   };
 
   const handleRestoreSingleChapter = async (snapshotDoc: ScriptDocument, chapterId: string) => {

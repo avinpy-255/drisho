@@ -560,6 +560,24 @@ export function ScreenplayEditor({ scriptId }: ScreenplayEditorProps) {
       window.removeEventListener("focus", handleFocus);
       window.removeEventListener("offline", handleOffline);
       window.removeEventListener("online", handleOnline);
+      if (statsTimerRef.current) {
+        clearTimeout(statsTimerRef.current);
+        statsTimerRef.current = null;
+      }
+      if (remoteSyncTimerRef.current) {
+        clearTimeout(remoteSyncTimerRef.current);
+        remoteSyncTimerRef.current = null;
+      }
+      if (localSaveTimerRef.current) {
+        clearTimeout(localSaveTimerRef.current);
+        localSaveTimerRef.current = null;
+        const rec = scriptRef.current;
+        const ed = editorRef.current;
+        if (rec && ed && !ed.isDestroyed) {
+          const doc = extractScriptBlocks(ed, sceneMetaRef.current);
+          void saveLocalDraft(rec, doc, titleRef.current);
+        }
+      }
     };
   }, [performSaveAndSync, runCloudSync]);
 
@@ -794,14 +812,10 @@ export function ScreenplayEditor({ scriptId }: ScreenplayEditorProps) {
     const json = blocksToTiptapDoc(ver.content);
     editor.commands.setContent(json as Record<string, unknown>, { emitUpdate: true });
     setCurrentDoc(ver.content);
-    const updatedScript: ScriptRecord = {
-      ...scriptRef.current,
-      content: ver.content,
-      updatedAt: new Date().toISOString(),
-      dirty: true,
-    };
-    await saveScriptLocal(updatedScript);
-    scriptRef.current = updatedScript;
+    const saved = await saveLocalDraft(scriptRef.current, ver.content, titleRef.current);
+    scriptRef.current = saved;
+    setSyncStatus((prev) => (prev === "conflict" ? "conflict" : "saved_local"));
+    void runCloudSync(saved);
     setVersionsOpen(false);
   };
 
@@ -1103,13 +1117,17 @@ export function ScreenplayEditor({ scriptId }: ScreenplayEditorProps) {
                   >
                     Save as PDF (Print)
                   </button>
-                  <Link
-                    href={`/script/${scriptId}/print`}
-                    onClick={() => setExportOpen(false)}
-                    className="block w-full text-left px-4 py-2.5 text-sm hover:bg-[var(--bg-subtle)]"
+                  <button
+                    type="button"
+                    onClick={async () => {
+                      setExportOpen(false);
+                      await performSaveAndSync(false);
+                      router.push(`/script/${scriptId}/print`);
+                    }}
+                    className="w-full text-left px-4 py-2.5 text-sm hover:bg-[var(--bg-subtle)]"
                   >
                     Open Print Preview
-                  </Link>
+                  </button>
                   <button
                     type="button"
                     onClick={() => {
