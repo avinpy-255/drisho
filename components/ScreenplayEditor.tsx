@@ -948,7 +948,7 @@ export function ScreenplayEditor({ scriptId }: ScreenplayEditorProps) {
                 aria-label="Script title"
                 className="w-full min-w-[64px] font-semibold text-base bg-transparent outline-none truncate px-1 sm:px-1.5 py-0.5 rounded hover:bg-[var(--bg-subtle)] focus:bg-[var(--bg-app)]"
               />
-              <div className="hidden sm:block px-1.5">
+              <div className="hidden lg:block px-1.5">
                 <StorageStatusBadge
                   syncStatus={syncStatus}
                   syncTarget={syncTarget}
@@ -994,7 +994,7 @@ export function ScreenplayEditor({ scriptId }: ScreenplayEditorProps) {
               type="button"
               onClick={() => setLanguage((l) => (l === "bn" ? "en" : "bn"))}
               data-testid="lang-toggle"
-              className="hidden md:inline-flex min-h-[38px] px-2.5 items-center justify-center rounded-lg text-xs font-mono font-bold border border-[var(--border-color)] bg-[var(--bg-app)] text-[var(--accent)]"
+              className="hidden lg:inline-flex min-h-[38px] px-2.5 items-center justify-center rounded-lg text-xs font-mono font-bold border border-[var(--border-color)] bg-[var(--bg-app)] text-[var(--accent)]"
               title="Toggle Banglish / English (Ctrl+M)"
             >
               {language === "bn" ? "বাং" : "EN"}
@@ -1008,7 +1008,7 @@ export function ScreenplayEditor({ scriptId }: ScreenplayEditorProps) {
               }}
               data-testid="roman-view-toggle"
               aria-pressed={romanView}
-              className={`hidden md:inline-flex min-h-[38px] px-2.5 items-center gap-1 rounded-lg text-xs font-mono border ${
+              className={`hidden lg:inline-flex min-h-[38px] px-2.5 items-center gap-1 rounded-lg text-xs font-mono border ${
                 romanView
                   ? "bg-[var(--accent-soft)] border-[var(--accent)] text-[var(--accent)] font-semibold"
                   : "border-[var(--border-color)] bg-[var(--bg-app)] text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
@@ -1036,7 +1036,7 @@ export function ScreenplayEditor({ scriptId }: ScreenplayEditorProps) {
               type="button"
               onClick={() => setCorkboardOpen(true)}
               data-testid="corkboard-button"
-              className="min-h-[44px] min-w-[44px] hidden sm:flex items-center justify-center rounded-lg hover:bg-[var(--bg-subtle)]"
+              className="min-h-[44px] min-w-[44px] hidden lg:flex items-center justify-center rounded-lg hover:bg-[var(--bg-subtle)]"
               title="Scene Corkboard (Ctrl+Shift+C)"
               aria-label="Scene Corkboard"
             >
@@ -1067,7 +1067,7 @@ export function ScreenplayEditor({ scriptId }: ScreenplayEditorProps) {
               type="button"
               onClick={() => setStatsOpen(true)}
               data-testid="stats-button"
-              className="min-h-[44px] min-w-[44px] hidden md:flex items-center justify-center rounded-lg hover:bg-[var(--bg-subtle)]"
+              className="min-h-[44px] min-w-[44px] hidden lg:flex items-center justify-center rounded-lg hover:bg-[var(--bg-subtle)]"
               title="Script Statistics"
               aria-label="Script Statistics"
             >
@@ -1078,7 +1078,7 @@ export function ScreenplayEditor({ scriptId }: ScreenplayEditorProps) {
               type="button"
               onClick={openVersionsModal}
               data-testid="versions-button"
-              className="min-h-[44px] min-w-[44px] hidden sm:flex items-center justify-center rounded-lg hover:bg-[var(--bg-subtle)]"
+              className="min-h-[44px] min-w-[44px] hidden lg:flex items-center justify-center rounded-lg hover:bg-[var(--bg-subtle)]"
               title="Versions & Diff"
               aria-label="Version History and Compare"
             >
@@ -1121,7 +1121,7 @@ export function ScreenplayEditor({ scriptId }: ScreenplayEditorProps) {
               type="button"
               onClick={() => toggleFocusMode(true)}
               data-testid="focus-mode-button"
-              className="min-h-[44px] min-w-[44px] hidden md:flex items-center justify-center rounded-lg hover:bg-[var(--bg-subtle)]"
+              className="min-h-[44px] min-w-[44px] hidden lg:flex items-center justify-center rounded-lg hover:bg-[var(--bg-subtle)]"
               title="Focus mode (Ctrl+Shift+F)"
               aria-label="Enter Focus mode"
             >
@@ -1237,8 +1237,8 @@ export function ScreenplayEditor({ scriptId }: ScreenplayEditorProps) {
               )}
             </div>
 
-            {/* Mobile overflow tools menu */}
-            <div className="relative md:hidden" ref={mobileToolsRef}>
+            {/* Mobile & tablet overflow tools menu */}
+            <div className="relative lg:hidden" ref={mobileToolsRef}>
               <button
                 type="button"
                 onClick={() => setMobileToolsOpen((v) => !v)}
@@ -1372,7 +1372,7 @@ export function ScreenplayEditor({ scriptId }: ScreenplayEditorProps) {
             <button
               type="button"
               onClick={() => setGuideOpen(true)}
-              className="min-h-[44px] min-w-[44px] hidden md:flex items-center justify-center rounded-lg hover:bg-[var(--bg-subtle)]"
+              className="min-h-[44px] min-w-[44px] hidden lg:flex items-center justify-center rounded-lg hover:bg-[var(--bg-subtle)]"
               title="Banglish & Shortcut Guide"
               aria-label="Banglish and shortcut guide"
             >
@@ -1381,7 +1381,7 @@ export function ScreenplayEditor({ scriptId }: ScreenplayEditorProps) {
 
             <Link
               href="/dictionary"
-              className="min-h-[44px] min-w-[44px] hidden md:flex items-center justify-center rounded-lg hover:bg-[var(--bg-subtle)]"
+              className="min-h-[44px] min-w-[44px] hidden lg:flex items-center justify-center rounded-lg hover:bg-[var(--bg-subtle)]"
               title="Dictionary"
               aria-label="Dictionary"
             >
@@ -1390,7 +1390,7 @@ export function ScreenplayEditor({ scriptId }: ScreenplayEditorProps) {
 
             <Link
               href="/settings"
-              className="min-h-[44px] min-w-[44px] hidden md:flex items-center justify-center rounded-lg hover:bg-[var(--bg-subtle)]"
+              className="min-h-[44px] min-w-[44px] hidden lg:flex items-center justify-center rounded-lg hover:bg-[var(--bg-subtle)]"
               title="Settings"
               aria-label="Settings"
             >
@@ -1476,7 +1476,7 @@ export function ScreenplayEditor({ scriptId }: ScreenplayEditorProps) {
               <span>~{stats.estimatedPages}p</span>
             </button>
           </div>
-          <div className="max-w-4xl mx-auto">
+          <div className="hidden lg:block max-w-4xl mx-auto">
             <SuggestionStrip
               suggestion={suggestion}
               autocompleteItems={autocompleteItems}

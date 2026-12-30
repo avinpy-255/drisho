@@ -16,7 +16,7 @@ import {
   Settings,
   Trash2,
 } from "lucide-react";
-import { DrishoBrandLockup } from "@/components/DrishoLogo";
+import { DrishoBrandLockup, DrishoMark } from "@/components/DrishoLogo";
 import { InstallAppButton, InstallPwaBanner } from "@/components/InstallAppButton";
 import { ModeSwitch } from "@/components/ModeSwitch";
 import { OnboardingWizard } from "@/components/OnboardingWizard";
@@ -31,11 +31,13 @@ import {
   getValidGoogleToken,
   resolveRemoteDriveDelete,
   syncAllWithDriveWithRetry,
+  trashDriveFile,
   type PendingRemoteDelete,
 } from "@/lib/google";
 import { deleteScriptFromFolder, loadScriptsFromFolder } from "@/lib/storage";
 import {
   deleteScriptPermanentlyLocal,
+  deleteScriptRemote,
   generateUuid,
   getAllScriptsLocal,
   getSettingsLocal,
@@ -155,8 +157,9 @@ export default function ScriptListPage() {
           setSyncStatus(res.status);
           const refreshed = await getAllScriptsLocal(true);
           if (!active) return;
-          setScripts(refreshed.filter((s) => !s.deletedAt));
-          setTrashScripts(refreshed.filter((s) => Boolean(s.deletedAt)));
+          const refreshedScripts = refreshed.filter((s) => getDocumentKind(s) === "screenplay");
+          setScripts(refreshedScripts.filter((s) => !s.deletedAt));
+          setTrashScripts(refreshedScripts.filter((s) => Boolean(s.deletedAt)));
         }
       }
     })();
@@ -253,8 +256,30 @@ export default function ScriptListPage() {
   };
 
   const handlePermanentDelete = async (script: ScriptRecord) => {
+    if (
+      typeof window !== "undefined" &&
+      !window.confirm(`Permanently delete "${script.title}"? This script and its snapshots cannot be recovered.`)
+    ) {
+      return;
+    }
     await deleteScriptPermanentlyLocal(script.id);
     await deleteScriptFromFolder(script);
+    await deleteScriptRemote(script.id).catch(() => {});
+    if (script.driveMeta?.fountainFileId || script.driveMeta?.sidecarFileId) {
+      try {
+        const session = await getValidGoogleToken();
+        if (session?.accessToken) {
+          if (script.driveMeta.fountainFileId) {
+            await trashDriveFile(session.accessToken, script.driveMeta.fountainFileId).catch(() => {});
+          }
+          if (script.driveMeta.sidecarFileId) {
+            await trashDriveFile(session.accessToken, script.driveMeta.sidecarFileId).catch(() => {});
+          }
+        }
+      } catch {
+        // Ignore offline/auth errors during permanent delete cleanup
+      }
+    }
     await refreshScripts();
   };
 
@@ -323,25 +348,19 @@ export default function ScriptListPage() {
 
   return (
     <div className="min-h-screen flex flex-col">
-      <header className="bg-[var(--bg-surface)] border-b border-[var(--border-color)] px-4 py-3.5">
-        <div className="max-w-4xl mx-auto flex items-center justify-between gap-3">
-          <div className="min-w-0 flex items-center gap-3">
-            <div className="min-w-0">
-              <h1 className="flex items-center">
-                <Link href="/" className="inline-flex items-center py-0.5">
+      <header className="bg-[var(--bg-surface)] border-b border-[var(--border-color)] px-2.5 sm:px-4 py-3">
+        <div className="max-w-4xl mx-auto flex items-center justify-between gap-2 sm:gap-3">
+          <div className="min-w-0 flex items-center gap-2 sm:gap-3">
+            <h1 className="flex items-center shrink-0">
+              <Link href="/" className="inline-flex items-center py-0.5" aria-label="DRISHO Home">
+                <span className="sm:hidden">
+                  <DrishoMark size={24} interactive />
+                </span>
+                <span className="hidden sm:inline-flex">
                   <DrishoBrandLockup wordmarkWidth={136} subtitle="দৃশ্য" />
-                </Link>
-              </h1>
-              <div className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1">
-                <StorageStatusBadge syncStatus={syncStatus} showBackupReminder />
-                {userEmail ? (
-                  <span className="text-[11px] font-mono text-[var(--text-secondary)] truncate">
-                    · {userEmail}
-                  </span>
-                ) : null}
-                <span className="sr-only">{STATUS_BADGE[syncStatus]}</span>
-              </div>
-            </div>
+                </span>
+              </Link>
+            </h1>
             <ModeSwitch
               mode="script"
               onChange={async (next) => {
@@ -353,13 +372,15 @@ export default function ScriptListPage() {
             />
           </div>
 
-          <nav aria-label="Primary" className="flex items-center gap-1.5 shrink-0 font-mono">
-            <InstallAppButton />
+          <nav aria-label="Primary" className="flex items-center gap-0.5 sm:gap-1.5 shrink-0 font-mono">
+            <span className="hidden sm:inline-flex">
+              <InstallAppButton />
+            </span>
             <button
               type="button"
               onClick={() => setGuideOpen(true)}
               data-testid="quick-guide-btn"
-              className="min-h-[44px] px-3 flex items-center gap-1.5 rounded-lg hover:bg-[var(--bg-subtle)] text-xs font-medium"
+              className="min-h-[44px] min-w-9 sm:min-w-0 px-2 sm:px-3 flex items-center justify-center gap-1.5 rounded-lg hover:bg-[var(--bg-subtle)] text-xs font-medium"
               aria-label="Open Banglish and shortcut guide"
             >
               <HelpCircle className="w-4 h-4" />
@@ -367,14 +388,16 @@ export default function ScriptListPage() {
             </button>
             <Link
               href="/dictionary"
-              className="min-h-[44px] px-3 flex items-center gap-1.5 rounded-lg hover:bg-[var(--bg-subtle)] text-xs font-medium"
+              aria-label="Dictionary"
+              className="min-h-[44px] min-w-9 sm:min-w-0 px-2 sm:px-3 flex items-center justify-center gap-1.5 rounded-lg hover:bg-[var(--bg-subtle)] text-xs font-medium"
             >
               <BookOpen className="w-4 h-4" />
               <span className="hidden sm:inline">Dictionary</span>
             </Link>
             <Link
               href="/settings"
-              className="min-h-[44px] px-3 flex items-center gap-1.5 rounded-lg hover:bg-[var(--bg-subtle)] text-xs font-medium"
+              aria-label="Settings"
+              className="min-h-[44px] min-w-9 sm:min-w-0 px-2 sm:px-3 flex items-center justify-center gap-1.5 rounded-lg hover:bg-[var(--bg-subtle)] text-xs font-medium"
             >
               <Settings className="w-4 h-4" />
               <span className="hidden sm:inline">Settings</span>
@@ -382,13 +405,23 @@ export default function ScriptListPage() {
             {isSupabaseConfigured() && (
               <Link
                 href="/login"
-                className="min-h-[44px] px-3 flex items-center gap-1.5 rounded-lg hover:bg-[var(--bg-subtle)] text-xs font-medium"
+                aria-label={userEmail ? "Account" : "Sign in"}
+                className="min-h-[44px] min-w-9 sm:min-w-0 px-2 sm:px-3 flex items-center justify-center gap-1.5 rounded-lg hover:bg-[var(--bg-subtle)] text-xs font-medium"
               >
                 <LogIn className="w-4 h-4" />
                 <span className="hidden sm:inline">{userEmail ? "Account" : "Sign in"}</span>
               </Link>
             )}
           </nav>
+        </div>
+        <div className="max-w-4xl mx-auto mt-1.5 flex flex-wrap items-center gap-x-2 gap-y-1">
+          <StorageStatusBadge syncStatus={syncStatus} showBackupReminder />
+          {userEmail ? (
+            <span className="text-[11px] font-mono text-[var(--text-secondary)] truncate">
+              · {userEmail}
+            </span>
+          ) : null}
+          <span className="sr-only">{STATUS_BADGE[syncStatus]}</span>
         </div>
       </header>
 
