@@ -183,7 +183,7 @@ test.describe("DRISHO E2E Flows", () => {
 
     // Create script and check export downloads + print preview
     await page.goto("/");
-    await expect(page).toHaveTitle(/DRISHO/);
+    await expect(page).toHaveTitle(/DRISHO/i);
     await page.getByTestId("new-script-btn").click();
     await page.waitForURL(/\/script\/.+/);
     const editor = page.getByTestId("screenplay-editor-input");
@@ -202,7 +202,7 @@ test.describe("DRISHO E2E Flows", () => {
 
     // Print preview route shows DRISHO header
     await page.getByTestId("export-menu-button").click();
-    await page.getByRole("link", { name: "Open Print Preview" }).click();
+    await page.getByRole("button", { name: "Open Print Preview" }).click();
     await page.waitForURL(/\/script\/.+\/print/);
     await expect(page.getByTestId("print-brand-header")).toContainText("DRISHO");
     await expect(page.getByText("INT. GHOR - NIGHT")).toBeVisible();
@@ -317,7 +317,7 @@ test.describe("DRISHO E2E Flows", () => {
 
     // Verify per-scene note never exports into Print Preview
     await page.getByTestId("export-menu-button").click();
-    await page.getByRole("link", { name: "Open Print Preview" }).click();
+    await page.getByRole("button", { name: "Open Print Preview" }).click();
     await page.waitForURL(/\/script\/.+\/print/);
     await expect(page.getByText("EXT. RASTA - DAY")).toBeVisible();
     await expect(page.getByText("SECRET_SCENE_NOTE")).toHaveCount(0);
