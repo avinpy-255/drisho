@@ -19,10 +19,13 @@ export function UpdateBanner() {
 
   useEffect(() => {
     if (typeof window === "undefined") return;
+    let cancelled = false;
+    let checkTimer: ReturnType<typeof setTimeout> | null = null;
 
     // 1. Check What's New once after an update
     getSettingsLocal()
       .then((settings) => {
+        if (cancelled) return;
         if (settings.lastSeenVersion && settings.lastSeenVersion !== APP_VERSION) {
           setWhatsNewOpen(true);
         } else if (!settings.lastSeenVersion) {
@@ -39,9 +42,10 @@ export function UpdateBanner() {
           lastCheckedAt: settings.updates?.lastCheckedAt,
         });
         if (canCheck) {
-          setTimeout(() => {
+          checkTimer = setTimeout(() => {
+            if (cancelled) return;
             void checkForUpdates().then((res) => {
-              if (res.status === "update_available" && res.manifest) {
+              if (!cancelled && res.status === "update_available" && res.manifest) {
                 setAvailableUpdate(res.manifest);
               }
             });
@@ -51,7 +55,12 @@ export function UpdateBanner() {
       .catch(() => {});
 
     // 3. Service Worker waiting prompt (never force reload mid-edit)
-    if (!("serviceWorker" in navigator)) return;
+    if (!("serviceWorker" in navigator)) {
+      return () => {
+        cancelled = true;
+        if (checkTimer) clearTimeout(checkTimer);
+      };
+    }
 
     const watchRegistration = (reg: ServiceWorkerRegistration) => {
       if (reg.waiting) {
@@ -69,7 +78,7 @@ export function UpdateBanner() {
     };
 
     navigator.serviceWorker.getRegistration().then((reg) => {
-      if (reg) watchRegistration(reg);
+      if (!cancelled && reg) watchRegistration(reg);
     });
 
     const onControllerChange = () => {
@@ -77,6 +86,8 @@ export function UpdateBanner() {
     };
     navigator.serviceWorker.addEventListener("controllerchange", onControllerChange);
     return () => {
+      cancelled = true;
+      if (checkTimer) clearTimeout(checkTimer);
       navigator.serviceWorker.removeEventListener("controllerchange", onControllerChange);
     };
   }, []);
@@ -119,10 +130,20 @@ export function UpdateBanner() {
         <div
           role="status"
           data-testid="sw-update-banner"
-          className="fixed bottom-4 left-1/2 -translate-x-1/2 z-50 flex items-center gap-3 px-4 py-2.5 rounded-xl border border-[var(--accent)] bg-[var(--bg-surface)] shadow-xl text-xs font-mono no-print"
+          className="fixed bottom-4 left-1/2 -translate-x-1/2 z-50 flex flex-wrap items-center justify-center gap-2 sm:gap-3 px-4 py-2.5 rounded-xl border border-[var(--accent)] bg-[var(--bg-surface)] shadow-xl text-xs font-mono no-print"
         >
           <RefreshCw className="w-3.5 h-3.5 text-[var(--accent)] shrink-0" />
           <span>New version available</span>
+          {availableUpdate?.notes && (
+            <a
+              href={availableUpdate.notes}
+              target="_blank"
+              rel="noreferrer"
+              className="px-2 py-1 rounded-lg border border-[var(--border-color)] hover:bg-[var(--bg-subtle)]"
+            >
+              Changelog
+            </a>
+          )}
           <button
             type="button"
             onClick={handleReloadForUpdate}
@@ -141,7 +162,7 @@ export function UpdateBanner() {
         </div>
       )}
 
-      {!waitingWorker && availableUpdate && (
+      {availableUpdate && !waitingWorker && (
         <div
           role="status"
           data-testid="app-update-banner"
@@ -232,3 +253,4 @@ export function UpdateBanner() {
     </>
   );
 }
+

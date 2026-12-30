@@ -119,6 +119,9 @@ function buildMenu() {
   Menu.setApplicationMenu(Menu.buildFromTemplate(template));
 }
 
+let autoUpdaterListenersAttached = false;
+let interactiveUpdateCheck = false;
+
 function checkDesktopUpdates(interactive = false) {
   if (!app.isPackaged) {
     if (interactive && mainWindow) {
@@ -136,12 +139,83 @@ function checkDesktopUpdates(interactive = false) {
     if (interactive) void shell.openExternal(`${WEBSITE_URL}/changelog`);
     return;
   }
+  interactiveUpdateCheck = interactive;
   try {
     const { autoUpdater } = require("electron-updater");
     autoUpdater.autoDownload = true;
     autoUpdater.autoInstallOnAppQuit = true;
-    autoUpdater.checkForUpdatesAndNotify().catch(() => {});
-  } catch {
+
+    if (!autoUpdaterListenersAttached) {
+      autoUpdaterListenersAttached = true;
+      autoUpdater.on("update-available", (info) => {
+        mainWindow?.webContents.send("drisho:update:status", {
+          status: "update-available",
+          version: info?.version,
+        });
+        if (interactiveUpdateCheck && mainWindow) {
+          interactiveUpdateCheck = false;
+          void dialog.showMessageBox(mainWindow, {
+            type: "info",
+            title: "Update Available",
+            message: `DRISHO v${info?.version || "new"} is downloading.`,
+            detail: "It will install automatically when you quit the app.",
+          });
+        }
+      });
+      autoUpdater.on("update-downloaded", (info) => {
+        mainWindow?.webContents.send("drisho:update:status", {
+          status: "update-downloaded",
+          version: info?.version,
+        });
+        if (mainWindow) {
+          void dialog
+            .showMessageBox(mainWindow, {
+              type: "info",
+              title: "Update Ready",
+              message: `DRISHO v${info?.version || "new"} has been downloaded.`,
+              detail: "Restart DRISHO to apply the update.",
+              buttons: ["Restart now", "Later"],
+              defaultId: 0,
+            })
+            .then(({ response }) => {
+              if (response === 0) autoUpdater.quitAndInstall();
+            });
+        }
+      });
+      autoUpdater.on("error", (err) => {
+        const message = err?.message || "Failed to check for updates";
+        console.error("[autoUpdater]", message);
+        mainWindow?.webContents.send("drisho:update:status", {
+          status: "error",
+          error: message,
+        });
+        if (interactiveUpdateCheck && mainWindow) {
+          interactiveUpdateCheck = false;
+          void dialog.showMessageBox(mainWindow, {
+            type: "error",
+            title: "Update Check Failed",
+            message: "Could not check for updates.",
+            detail: message,
+          });
+        }
+      });
+    }
+
+    autoUpdater.checkForUpdatesAndNotify().catch((err) => {
+      const message = err?.message || "Failed to check for updates";
+      console.error("[autoUpdater]", message);
+      if (interactiveUpdateCheck && mainWindow) {
+        interactiveUpdateCheck = false;
+        void dialog.showMessageBox(mainWindow, {
+          type: "error",
+          title: "Update Check Failed",
+          message: "Could not check for updates.",
+          detail: message,
+        });
+      }
+    });
+  } catch (err) {
+    console.error("[autoUpdater]", err?.message || err);
     if (interactive) void shell.openExternal(`${WEBSITE_URL}/changelog`);
   }
 }

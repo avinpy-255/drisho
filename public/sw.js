@@ -1,6 +1,8 @@
-const CACHE_NAME = "drisho-v3";
+const CACHE_NAME = "drisho-v4";
 const APP_SHELL = [
   "/",
+  "/script",
+  "/story",
   "/dictionary",
   "/settings",
   "/privacy",
@@ -8,6 +10,8 @@ const APP_SHELL = [
   "/icon.svg",
   "/icons/icon-192x192.png",
   "/icons/icon-512x512.png",
+  "/icons/mode-script.svg",
+  "/icons/mode-story.svg",
   "/brand/drisho-wordmark.svg",
   "/brand/drisho-mark.svg",
   "/manifest.webmanifest",

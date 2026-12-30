@@ -1,9 +1,12 @@
 import type { UpdateChannel } from "@/lib/types";
+import packageJson from "../../package.json";
 
-export const APP_VERSION = "0.2.0";
+export const APP_VERSION: string = packageJson.version;
 export const UPDATE_MANIFEST_URL =
   process.env.NEXT_PUBLIC_UPDATE_MANIFEST_URL ||
   "https://drisho-site.vercel.app/latest.json";
+export const UPDATE_BETA_MANIFEST_URL =
+  process.env.NEXT_PUBLIC_UPDATE_BETA_MANIFEST_URL || "";
 
 /**
  * Optional SPKI base64-encoded Ed25519 public key used to verify `latest.json`.
@@ -215,3 +218,4 @@ export function shouldCheckForUpdates(options: {
   }
   return true;
 }
+

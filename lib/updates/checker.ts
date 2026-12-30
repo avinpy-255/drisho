@@ -1,6 +1,7 @@
 import { getSettingsLocal, saveSettingsLocal } from "@/lib/sync";
 import {
   APP_VERSION,
+  UPDATE_BETA_MANIFEST_URL,
   UPDATE_MANIFEST_PUBLIC_KEY_SPKI_B64,
   UPDATE_MANIFEST_URL,
   isNewerVersion,
@@ -47,7 +48,12 @@ export async function checkForUpdates(options?: {
     return { status: "error", currentVersion: APP_VERSION, error: "Offline" };
   }
 
-  const manifestUrl = options?.manifestUrl || UPDATE_MANIFEST_URL;
+  const channel = settings.updates?.channel ?? "stable";
+  const manifestUrl =
+    options?.manifestUrl ||
+    (channel === "beta" && UPDATE_BETA_MANIFEST_URL
+      ? UPDATE_BETA_MANIFEST_URL
+      : UPDATE_MANIFEST_URL);
   const pubKey = options?.publicKeySpkiBase64 ?? UPDATE_MANIFEST_PUBLIC_KEY_SPKI_B64;
 
   if (!pubKey && (!options?.allowUnsigned || process.env.NODE_ENV === "production")) {
@@ -96,6 +102,12 @@ export async function checkForUpdates(options?: {
       },
       updatedAt: now,
     });
+
+    const isPrerelease =
+      manifest.channel === "beta" || /-[0-9A-Za-z.-]+$/.test(manifest.version.trim());
+    if (channel === "stable" && isPrerelease) {
+      return { status: "up_to_date", currentVersion: APP_VERSION, manifest };
+    }
 
     if (!isNewerVersion(manifest.version, APP_VERSION)) {
       return { status: "up_to_date", currentVersion: APP_VERSION, manifest };
