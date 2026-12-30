@@ -57,9 +57,9 @@ export function StoryStatsModal({
         aria-labelledby="story-stats-title"
         data-testid="story-stats-modal"
         onClick={(e) => e.stopPropagation()}
-        className="w-full max-w-lg rounded-2xl border border-[var(--border-color)] bg-[var(--bg-surface)] shadow-2xl overflow-hidden"
+        className="w-full max-w-lg max-h-[90vh] flex flex-col rounded-2xl border border-[var(--border-color)] bg-[var(--bg-surface)] shadow-2xl overflow-hidden"
       >
-        <div className="px-4 py-3 border-b border-[var(--border-color)] flex items-center justify-between">
+        <div className="px-4 py-3 border-b border-[var(--border-color)] flex items-center justify-between shrink-0">
           <div className="flex items-center gap-2 font-mono text-sm font-semibold">
             <BarChart3 className="w-4 h-4 text-[var(--accent)]" />
             <h2 id="story-stats-title">Story Stats & Goal</h2>
@@ -74,7 +74,7 @@ export function StoryStatsModal({
           </button>
         </div>
 
-        <div className="p-4 space-y-5">
+        <div className="p-4 space-y-5 overflow-y-auto flex-1">
           <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
             <div className="rounded-xl border border-[var(--border-color)] bg-[var(--bg-app)] p-3 text-center">
               <div className="text-xl font-bold font-mono text-[var(--accent)]">
@@ -127,7 +127,7 @@ export function StoryStatsModal({
                   onChange={(e) =>
                     onUpdateGoal(Math.max(50, Number(e.target.value) || 500), readingWpm)
                   }
-                  className="px-2.5 py-1.5 rounded-lg border border-[var(--border-color)] bg-[var(--bg-surface)] text-[var(--text-primary)]"
+                  className="px-2.5 py-1.5 text-base sm:text-xs rounded-lg border border-[var(--border-color)] bg-[var(--bg-surface)] text-[var(--text-primary)]"
                 />
               </label>
               <label className="text-xs font-mono text-[var(--text-secondary)] flex flex-col gap-1">
@@ -141,7 +141,7 @@ export function StoryStatsModal({
                   onChange={(e) =>
                     onUpdateGoal(dailyWordGoal, Math.max(60, Number(e.target.value) || 180))
                   }
-                  className="px-2.5 py-1.5 rounded-lg border border-[var(--border-color)] bg-[var(--bg-surface)] text-[var(--text-primary)]"
+                  className="px-2.5 py-1.5 text-base sm:text-xs rounded-lg border border-[var(--border-color)] bg-[var(--bg-surface)] text-[var(--text-primary)]"
                 />
               </label>
             </div>

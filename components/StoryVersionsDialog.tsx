@@ -226,13 +226,13 @@ export function StoryVersionsDialog({
             })
           ) : tab === "compare" ? (
             <div className="space-y-3">
-              <div className="flex items-center gap-2 text-xs font-mono">
-                <GitCompare className="w-4 h-4 text-[var(--accent)]" />
+              <div className="flex flex-wrap items-center gap-2 text-xs font-mono">
+                <GitCompare className="w-4 h-4 text-[var(--accent)] shrink-0" />
                 <span>Compare snapshot:</span>
                 <select
                   value={effectiveLeftId}
                   onChange={(e) => setLeftVersionId(e.target.value)}
-                  className="px-2 py-1 rounded border border-[var(--border-color)] bg-[var(--bg-app)]"
+                  className="max-w-full px-2 py-1 text-base sm:text-xs rounded border border-[var(--border-color)] bg-[var(--bg-app)]"
                 >
                   {versions.map((v) => (
                     <option key={v.id} value={v.id}>

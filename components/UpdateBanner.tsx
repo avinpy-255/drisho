@@ -130,7 +130,7 @@ export function UpdateBanner() {
         <div
           role="status"
           data-testid="sw-update-banner"
-          className="fixed bottom-4 left-1/2 -translate-x-1/2 z-50 flex flex-wrap items-center justify-center gap-2 sm:gap-3 px-4 py-2.5 rounded-xl border border-[var(--accent)] bg-[var(--bg-surface)] shadow-xl text-xs font-mono no-print"
+          className="fixed bottom-20 lg:bottom-4 left-1/2 -translate-x-1/2 max-w-[calc(100vw-2rem)] z-50 flex flex-wrap items-center justify-center gap-2 sm:gap-3 px-4 py-2.5 rounded-xl border border-[var(--accent)] bg-[var(--bg-surface)] shadow-xl text-xs font-mono no-print"
         >
           <RefreshCw className="w-3.5 h-3.5 text-[var(--accent)] shrink-0" />
           <span>New version available</span>
@@ -166,7 +166,7 @@ export function UpdateBanner() {
         <div
           role="status"
           data-testid="app-update-banner"
-          className="fixed bottom-4 right-4 z-50 max-w-sm rounded-xl border border-[var(--border-color)] bg-[var(--bg-surface)] shadow-xl p-3.5 text-xs font-mono space-y-2 no-print"
+          className="fixed bottom-20 lg:bottom-4 left-4 right-4 sm:left-auto sm:right-4 z-50 sm:max-w-sm rounded-xl border border-[var(--border-color)] bg-[var(--bg-surface)] shadow-xl p-3.5 text-xs font-mono space-y-2 no-print"
         >
           <div className="flex items-start justify-between gap-2">
             <div>

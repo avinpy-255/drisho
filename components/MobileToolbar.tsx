@@ -69,7 +69,7 @@ export function MobileToolbar({
   return (
     <div
       data-testid="mobile-toolbar"
-      className="fixed left-0 right-0 z-40 md:hidden bg-[var(--bg-surface)] border-t border-[var(--border-color)] shadow-lg no-print"
+      className="fixed left-0 right-0 z-40 lg:hidden bg-[var(--bg-surface)] border-t border-[var(--border-color)] shadow-lg pb-[env(safe-area-inset-bottom)] no-print"
       style={{ bottom: `${bottomOffset}px` }}
     >
       <SuggestionStrip

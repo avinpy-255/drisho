@@ -77,7 +77,7 @@ export function ChapterNavigator({
               onChange={(e) => setQuery(e.target.value)}
               placeholder="Jump to chapter..."
               autoFocus
-              className="w-full pl-8 pr-3 py-1.5 text-sm rounded-lg border border-[var(--border-color)] bg-[var(--bg-app)] outline-none focus:border-[var(--accent)]"
+              className="w-full pl-8 pr-3 py-1.5 text-base sm:text-sm rounded-lg border border-[var(--border-color)] bg-[var(--bg-app)] outline-none focus:border-[var(--accent)]"
             />
           </div>
         </div>
