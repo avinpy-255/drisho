@@ -24,6 +24,18 @@ body {
   color: var(--text-primary);
   font-family: var(--font-ui-sans);
   -webkit-font-smoothing: antialiased;
+  overflow-x: clip;
+  padding-top: env(safe-area-inset-top);
+  padding-bottom: env(safe-area-inset-bottom);
+}
+
+.no-scrollbar {
+  scrollbar-width: none;
+  -ms-overflow-style: none;
+}
+
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
 }
 
 :where(a, button, input, select, textarea, [tabindex]):focus-visible {
@@ -182,8 +194,8 @@ body {
   user-select: none;
 }
 
-/* Narrow / mobile screens: shrink indents without affecting PDF export layout (Spec 4.3) */
-@media (max-width: 768px) {
+/* Narrow / mobile & portrait tablet screens: shrink indents without affecting PDF export layout (Spec 4.3) */
+@media (max-width: 920px) {
   .sp-block--character {
     margin-left: 32%;
   }
@@ -462,16 +474,4 @@ body {
 .story-focus-mode .story-block.story-block--active,
 .story-focus-mode .story-block:hover {
   opacity: 1;
-}
-
-@media print {
-  @page {
-    margin: 0.9in 0.85in;
-    @bottom-center {
-      content: counter(page);
-      font-family: "Lora", Georgia, serif;
-      font-size: 9pt;
-      color: #555555;
-    }
-  }
 }

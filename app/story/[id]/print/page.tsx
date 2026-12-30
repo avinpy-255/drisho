@@ -47,9 +47,11 @@ export default function StoryPrintPage() {
         title={story.title}
         author={settings?.titlePageAuthor || undefined}
         document={story.content}
+        paperSize={settings?.paperSize ?? "a4"}
         showTitlePage={settings?.showTitlePage ?? true}
         showBrandHeader={settings?.showExportHeader ?? true}
       />
     </div>
   );
 }
+
