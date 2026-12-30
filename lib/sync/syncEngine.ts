@@ -13,7 +13,10 @@ import {
   type VersionRecord,
 } from "@/lib/types";
 import {
+  clearDeletedDictionaryLocal,
+  dictKey,
   getAllScriptsLocal,
+  getDeletedDictionaryLocal,
   getDictionaryLocal,
   getScriptLocal,
   getSettingsLocal,
@@ -110,30 +113,44 @@ export async function createVersionSnapshot(
       data: { user },
     } = await supabase.auth.getUser();
     if (user) {
-      await supabase.from("versions").insert({
+      const { error: insertErr } = await supabase.from("versions").insert({
         id: version.id,
         script_id: scriptId,
         user_id: user.id,
         content: version.content,
         created_at: version.createdAt,
       });
+      if (insertErr) {
+        console.warn("Failed to upload version snapshot:", insertErr.message);
+      }
 
-      // Prune server versions beyond latest 50
-      const { data: remoteVersions } = await supabase
-        .from("versions")
-        .select("id")
-        .eq("script_id", scriptId)
-        .order("created_at", { ascending: false })
-        .range(50, 200);
+      // Prune all remote versions beyond latest 50 in batches
+      for (;;) {
+        const { data: remoteVersions, error: selectErr } = await supabase
+          .from("versions")
+          .select("id")
+          .eq("script_id", scriptId)
+          .order("created_at", { ascending: false })
+          .range(50, 549);
 
-      if (remoteVersions && remoteVersions.length > 0) {
-        await supabase
+        if (selectErr) {
+          console.warn("Failed to query old version snapshots:", selectErr.message);
+          break;
+        }
+        if (!remoteVersions || remoteVersions.length === 0) break;
+
+        const { error: deleteErr } = await supabase
           .from("versions")
           .delete()
           .in(
             "id",
             remoteVersions.map((v) => v.id),
           );
+        if (deleteErr) {
+          console.warn("Failed to prune old version snapshots:", deleteErr.message);
+          break;
+        }
+        if (remoteVersions.length < 500) break;
       }
     }
   }
@@ -280,7 +297,7 @@ export async function syncScriptWithServer(script: ScriptRecord): Promise<SyncRe
     deleted_at: null,
   });
 
-  // Refresh original script ID with remote version
+  // Refresh original script ID with remote version while preserving local link metadata
   const remoteKind: DocumentKind =
     existingRemote.kind === "story" ? "story" : "screenplay";
   const refreshedOriginal: ScriptRecord = {
@@ -294,6 +311,9 @@ export async function syncScriptWithServer(script: ScriptRecord): Promise<SyncRe
     updatedAt: existingRemote.updated_at,
     deletedAt: existingRemote.deleted_at,
     dirty: false,
+    syncTarget: script.syncTarget,
+    driveMeta: script.driveMeta,
+    linkedDoc: script.linkedDoc,
   };
   await saveScriptLocal(refreshedOriginal);
 
@@ -367,21 +387,42 @@ export async function syncAllWithServer(): Promise<{
           dirty: false,
           isConflict: existing?.isConflict,
           conflictOf: existing?.conflictOf,
+          syncTarget: existing?.syncTarget,
+          driveMeta: existing?.driveMeta,
+          linkedDoc: existing?.linkedDoc,
         });
       }
     }
   }
 
-  // 3. Sync dictionary
+  // 3. Sync dictionary (push tombstones, batch upsert local entries, pull remote)
+  const tombstones = await getDeletedDictionaryLocal();
+  const tombstoneKeys = new Set<string>();
+  const clearedTombstones: string[] = [];
+  for (const t of tombstones) {
+    const key = dictKey(t.roman, t.bengali);
+    tombstoneKeys.add(key);
+    const { error: delErr } = await supabase
+      .from("dictionary")
+      .delete()
+      .eq("user_id", user.id)
+      .eq("roman", t.roman)
+      .eq("bengali", t.bengali.normalize("NFC"));
+    if (!delErr) clearedTombstones.push(key);
+  }
+  if (clearedTombstones.length > 0) {
+    await clearDeletedDictionaryLocal(clearedTombstones);
+  }
+
   const localDict = await getDictionaryLocal();
-  for (const d of localDict) {
+  if (localDict.length > 0) {
     await supabase.from("dictionary").upsert(
-      {
+      localDict.map((d) => ({
         user_id: user.id,
         roman: d.roman,
         bengali: d.bengali.normalize("NFC"),
         uses: d.uses,
-      },
+      })),
       { onConflict: "user_id,roman,bengali" },
     );
   }
@@ -397,6 +438,7 @@ export async function syncAllWithServer(): Promise<{
       bengali: string;
       uses: number;
     }>) {
+      if (tombstoneKeys.has(dictKey(rd.roman, rd.bengali))) continue;
       await upsertDictionaryEntryLocal({
         userId: rd.user_id,
         roman: rd.roman,
@@ -428,6 +470,17 @@ export async function syncDictionaryEntryRemote(entry: DictionaryEntry): Promise
   );
 }
 
+export async function deleteScriptRemote(scriptId: string): Promise<void> {
+  const supabase = getSupabaseBrowserClient();
+  if (!supabase || (typeof navigator !== "undefined" && !navigator.onLine)) return;
+  const {
+    data: { user },
+  } = await supabase.auth.getUser();
+  if (!user) return;
+  await supabase.from("versions").delete().eq("script_id", scriptId).eq("user_id", user.id);
+  await supabase.from("scripts").delete().eq("id", scriptId).eq("user_id", user.id);
+}
+
 export async function deleteDictionaryEntryRemote(
   roman: string,
   bengali: string,
@@ -438,12 +491,15 @@ export async function deleteDictionaryEntryRemote(
     data: { user },
   } = await supabase.auth.getUser();
   if (!user) return;
-  await supabase
+  const { error } = await supabase
     .from("dictionary")
     .delete()
     .eq("user_id", user.id)
     .eq("roman", roman)
     .eq("bengali", bengali.normalize("NFC"));
+  if (!error) {
+    await clearDeletedDictionaryLocal([dictKey(roman, bengali)]);
+  }
 }
 
 export async function getVersionsForScriptMerged(scriptId: string): Promise<VersionRecord[]> {

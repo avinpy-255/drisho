@@ -132,7 +132,12 @@ export async function saveScriptLocal(script: ScriptRecord): Promise<void> {
 
 export async function deleteScriptPermanentlyLocal(id: string): Promise<void> {
   const db = await getDb();
-  await db.delete("scripts", id);
+  const tx = db.transaction(["scripts", "versions"], "readwrite");
+  await tx.objectStore("scripts").delete(id);
+  const versionIndex = tx.objectStore("versions").index("by-script");
+  const versionKeys = await versionIndex.getAllKeys(id);
+  await Promise.all(versionKeys.map((k) => tx.objectStore("versions").delete(k)));
+  await tx.done;
 }
 
 export async function getVersionsForScriptLocal(scriptId: string): Promise<VersionRecord[]> {
@@ -195,9 +200,47 @@ export async function incrementDictionaryUsageLocal(
   return { roman: next.roman, bengali: next.bengali, uses: next.uses, userId: next.userId };
 }
 
-export async function deleteDictionaryEntryLocal(roman: string, bengali: string): Promise<void> {
+const DICT_TOMBSTONES_META_KEY = "dictionaryTombstones";
+
+export interface DictionaryTombstone {
+  roman: string;
+  bengali: string;
+  deletedAt: string;
+}
+
+export async function getDeletedDictionaryLocal(): Promise<DictionaryTombstone[]> {
+  const raw = await getStorageMeta<DictionaryTombstone[]>(DICT_TOMBSTONES_META_KEY);
+  return Array.isArray(raw) ? raw : [];
+}
+
+export async function clearDeletedDictionaryLocal(keys?: readonly string[]): Promise<void> {
+  if (!keys) {
+    await setStorageMeta(DICT_TOMBSTONES_META_KEY, []);
+    return;
+  }
+  const removeSet = new Set(keys);
+  const current = await getDeletedDictionaryLocal();
+  await setStorageMeta(
+    DICT_TOMBSTONES_META_KEY,
+    current.filter((t) => !removeSet.has(dictKey(t.roman, t.bengali))),
+  );
+}
+
+export async function deleteDictionaryEntryLocal(
+  roman: string,
+  bengali: string,
+  options?: { recordTombstone?: boolean },
+): Promise<void> {
   const db = await getDb();
-  await db.delete("dictionary", dictKey(roman, bengali.normalize("NFC")));
+  const normBn = bengali.normalize("NFC");
+  await db.delete("dictionary", dictKey(roman, normBn));
+  if (options?.recordTombstone !== false) {
+    const current = await getDeletedDictionaryLocal();
+    const targetKey = dictKey(roman, normBn);
+    const filtered = current.filter((t) => dictKey(t.roman, t.bengali) !== targetKey);
+    filtered.push({ roman, bengali: normBn, deletedAt: new Date().toISOString() });
+    await setStorageMeta(DICT_TOMBSTONES_META_KEY, filtered);
+  }
 }
 
 export async function getSettingsLocal(): Promise<AppSettings> {
